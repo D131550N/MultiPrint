@@ -55,7 +55,8 @@ namespace MultiPrint.UI
             AutoScaleMode = AutoScaleMode.None;
             BackColor = SystemColors.Window;
 
-            string printer = "\"" + printerName + "\"";
+            // Non-breaking spaces keep the printer name on one line ("Impressora do escritório" is not split).
+            string printer = "\"" + (printerName ?? string.Empty).Replace(' ', '\u00A0') + "\"";
             string title, body;
             bool stats = false, clear = false;
             switch (kind)
