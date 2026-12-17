@@ -1,0 +1,65 @@
+# Takes the README screenshots on a real Windows desktop: tools/screenshots/capture.ps1.
+name: Capturas de tela
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/screenshots/**'
+      - '.github/workflows/screenshots.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  capturas:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compilar
+        shell: pwsh
+        run: |
+          ./build/fetch-pdfium.ps1
+          dotnet build src/MultiPrint/MultiPrint.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: PDFs de demonstração
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --quiet reportlab pillow
+          python tools/screenshots/make-demo-pdfs.py 'C:\Documentos\Manuais'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Capturar as telas
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          ./tools/screenshots/capture.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Pdfs 'C:\Documentos\Manuais' -Output "$env:RUNNER_TEMP\capturas"
+
+      - name: Imagens no log
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\capturas" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            Write-Output "=====BEGIN $($_.Name)====="
+            for ($i = 0; $i -lt $b.Length; $i += 8000) { Write-Output $b.Substring($i, [Math]::Min(8000, $b.Length - $i)) }
+            Write-Output "=====END $($_.Name)====="
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-de-tela
+          path: ${{ runner.temp }}/capturas
+          if-no-files-found: warn
