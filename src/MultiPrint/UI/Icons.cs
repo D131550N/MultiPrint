@@ -450,6 +450,24 @@ namespace MultiPrint.UI
             return path;
         }
 
+        /// <summary>A new version: a blue circle with a white arrow pointing down.</summary>
+        public static Bitmap Download(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                bool contrast = System.Windows.Forms.SystemInformation.HighContrast;
+                using (var brush = new SolidBrush(contrast ? System.Drawing.SystemColors.WindowText : Blue))
+                    g.FillEllipse(brush, 0.6f * s, 0.6f * s, 14.8f * s, 14.8f * s);
+                Color glyph = contrast ? System.Drawing.SystemColors.Window : Color.White;
+                using (var pen = new Pen(glyph, 1.7f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    g.DrawLine(pen, 8f * s, 4f * s, 8f * s, 10.6f * s);
+                    g.DrawLines(pen, new[] { new PointF(5.1f * s, 7.9f * s), new PointF(8f * s, 10.8f * s), new PointF(10.9f * s, 7.9f * s) });
+                    g.DrawLine(pen, 5f * s, 12.6f * s, 11f * s, 12.6f * s);
+                }
+            });
+        }
+
         /// <summary>Round blue badge with a white printer, for the print confirmation.</summary>
         public static Bitmap PrintBadge(int size)
         {

@@ -16,6 +16,7 @@ namespace MultiPrint.UI
         private readonly CheckBox _subfolders;
         private readonly CheckBox _confirm;
         private readonly CheckBox _sort;
+        private readonly CheckBox _updates;
 
         public OptionsForm(AppSettings settings)
         {
@@ -56,9 +57,11 @@ namespace MultiPrint.UI
             _subfolders = Check("Incluir subpastas ao adicionar uma pasta", settings.GetBool("IncludeSubfolders", true));
             _sort = Check("Ordenar por nome os arquivos adicionados de uma vez", settings.GetBool("SortAdded", true));
             _confirm = Check("Pedir confirmação antes de imprimir", settings.GetBool("ConfirmPrint", true));
+            _updates = Check("Procurar novas versões no GitHub (uma vez por dia)", settings.GetBool("Update.Check", true));
             layout.Controls.Add(_subfolders);
             layout.Controls.Add(_sort);
             layout.Controls.Add(_confirm);
+            layout.Controls.Add(_updates);
 
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = Ui.P(0, 16, 0, 0) };
             var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = Ui.S(88, 28) };
@@ -83,6 +86,7 @@ namespace MultiPrint.UI
             _settings.SetBool("IncludeSubfolders", _subfolders.Checked);
             _settings.SetBool("SortAdded", _sort.Checked);
             _settings.SetBool("ConfirmPrint", _confirm.Checked);
+            _settings.SetBool("Update.Check", _updates.Checked);
             _settings.SetBool("Integration.Pdf", _pdfMenu.Checked);
             _settings.SetBool("Integration.Folder", _folderMenu.Checked);
             _settings.SetBool("Integration.SendTo", _sendTo.Checked);

@@ -21,6 +21,9 @@ namespace MultiPrint.UI
         private readonly SummaryBox _info;
         private readonly LinkLabel _copy;
         private readonly Timer _copiedTimer = new Timer { Interval = 2000 };
+        private readonly LinkLabel _update;
+        private ReleaseInfo _newRelease;
+        private bool _checking;
 
         public AboutForm()
             : base("Sobre o MultiPrint", Ui.S(540))
@@ -45,9 +48,20 @@ namespace MultiPrint.UI
             int textLeft = icon.Right + Ui.S(18);
             int textWidth = DialogWidth - textLeft - ContentLeft;
             Label name = AddText("MultiPrint", OwnFont(Ui.TitleFont(9f)), Ui.HeadingText, textLeft, Ui.S(18), textWidth, band);
-            Label version = AddText("Versão " + _version, Font, Ui.MutedText, textLeft, name.Bottom, textWidth, band);
+            var version = new Label
+            {
+                Text = "Versão " + _version,
+                AutoSize = true,
+                ForeColor = Ui.MutedText,
+                UseMnemonic = false,
+                Location = new Point(textLeft, name.Bottom),
+            };
+            band.Controls.Add(version);
+            _update = NewLink("Procurar atualizações", "Consulta no GitHub se há uma versão mais nova do MultiPrint.", (s, e) => OnUpdateLink());
+            _update.Location = new Point(version.Left + version.PreferredWidth + Ui.S(12), version.Top);
+            band.Controls.Add(_update);
             Label tagline = AddText("Imprima vários PDFs de uma só vez, sem limite de arquivos ou de páginas.", Font, Ui.BodyText,
-                textLeft, version.Bottom + Ui.S(6), textWidth, band);
+                textLeft, version.Top + version.PreferredHeight + Ui.S(6), textWidth, band);
             band.Height = Math.Max(icon.Bottom, tagline.Bottom) + Ui.S(22);
 
             // How to use.
@@ -132,6 +146,77 @@ namespace MultiPrint.UI
         {
             label = AddText(title, OwnFont(Ui.TitleFont(1.5f)), Ui.HeadingText, ContentLeft, y, DialogWidth - 2 * ContentLeft);
             return label.Bottom + Ui.S(8);
+        }
+
+        /// <summary>"Procurar atualizações": asks GitHub in the background; after a new version is found, opens its page.</summary>
+        private void OnUpdateLink()
+        {
+            if (_newRelease != null)
+            {
+                Ui.OpenInBrowser(this, _newRelease.PageUrl);
+                return;
+            }
+
+            if (_checking)
+                return;
+            _checking = true;
+            SetUpdateText("Procurando...", false);
+
+            var thread = new System.Threading.Thread(() =>
+            {
+                ReleaseInfo latest = null;
+                Exception error = null;
+                try
+                {
+                    latest = UpdateChecker.FetchLatest();
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                }
+
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                        BeginInvoke((MethodInvoker)(() => ShowUpdateResult(latest, error)));
+                }
+                catch (InvalidOperationException)
+                {
+                    // Window closed meanwhile.
+                }
+            })
+            { IsBackground = true, Name = "MultiPrint update check" };
+            thread.Start();
+        }
+
+        private void ShowUpdateResult(ReleaseInfo latest, Exception error)
+        {
+            _checking = false;
+            if (error != null)
+            {
+                Log.Info("Não foi possível procurar uma nova versão: " + error.Message);
+                SetUpdateText("Sem resposta do GitHub. Tentar de novo", true);
+                ToolTips.SetToolTip(_update, "Verifique a conexão com a internet. Detalhe: " + error.Message);
+            }
+            else if (latest != null && latest.Version > UpdateChecker.CurrentVersion)
+            {
+                _newRelease = latest;
+                SetUpdateText("Nova versão " + latest.Version.ToString(3) + ": baixar no GitHub", true);
+                ToolTips.SetToolTip(_update, "Abre a página da versão " + latest.Version.ToString(3) + " no GitHub.");
+            }
+            else
+            {
+                SetUpdateText("Esta é a versão mais recente.", false);
+                ToolTips.SetToolTip(_update, null);
+            }
+        }
+
+        private void SetUpdateText(string text, bool clickable)
+        {
+            _update.Text = text;
+            _update.LinkArea = clickable ? new LinkArea(0, text.Length) : new LinkArea(0, 0);
+            _update.ForeColor = Ui.MutedText;
+            _update.Size = _update.PreferredSize;
         }
 
         /// <summary>Keeps the "Copiar" link on the right edge when its text changes.</summary>

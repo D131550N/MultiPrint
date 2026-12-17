@@ -161,6 +161,23 @@ namespace MultiPrint.UI
             return path;
         }
 
+        /// <summary>Opens a web page in the default browser.</summary>
+        public static void OpenInBrowser(IWin32Window owner, string url)
+        {
+            try
+            {
+                using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }))
+                {
+                }
+            }
+            catch (Exception ex)
+            {
+                MultiPrint.Core.Log.Error("Não foi possível abrir " + url, ex);
+                MessageBox.Show(owner, "Não foi possível abrir o navegador. Acesse este endereço:\n" + url, "MultiPrint",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
         public static string FormatSize(long bytes)
         {
             if (bytes < 0)

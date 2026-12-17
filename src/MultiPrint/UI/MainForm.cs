@@ -75,6 +75,7 @@ namespace MultiPrint.UI
         private RadioButton _allPages, _somePages;
         private TextBox _rangeText;
         private Label _summaryLabel, _statusLabel;
+        private UpdateBar _updateBar;
         private ProgressBar _progress;
         private Button _printButton, _cancelButton;
         private ToolTip _toolTip;
@@ -138,8 +139,15 @@ namespace MultiPrint.UI
             BuildSettingsPanel();
             content.Controls.Add(_settingsScroll, 1, 0);
 
+            // Docked in reverse order: the toolbar on top, the new-version bar below it.
+            _updateBar = new UpdateBar(_toolTip);
+            _updateBar.DownloadClicked += (s, e) => DownloadUpdate();
+            _updateBar.SkipClicked += (s, e) => SkipUpdate();
+            _updateBar.CloseClicked += (s, e) => _updateBar.Visible = false;
+
             Controls.Add(content);
             Controls.Add(bottom);
+            Controls.Add(_updateBar);
             Controls.Add(_toolbar);
             ResumeLayout(true);
         }
@@ -563,6 +571,7 @@ namespace MultiPrint.UI
             else
                 _list.Focus();
             BringToFrontSafely();
+            CheckForUpdates();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -2097,6 +2106,67 @@ namespace MultiPrint.UI
         {
             using (var form = new AboutForm())
                 form.ShowDialog(this);
+        }
+
+        // ================================================================== new versions
+
+        /// <summary>At most once a day, in the background: asks GitHub for the latest version and shows the bar when there is a newer one.</summary>
+        private void CheckForUpdates()
+        {
+            if (!_settings.GetBool("Update.Check", true))
+                return;
+
+            DateTime last;
+            if (DateTime.TryParse(_settings.GetString("Update.LastCheck", string.Empty), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out last) &&
+                DateTime.UtcNow - last < TimeSpan.FromHours(20) && DateTime.UtcNow >= last)
+                return;
+
+            RunInBackground(false, () =>
+            {
+                ReleaseInfo latest;
+                try
+                {
+                    latest = UpdateChecker.FetchLatest();
+                }
+                catch (Exception ex)
+                {
+                    Log.Info("Não foi possível procurar uma nova versão: " + ex.Message);
+                    return;
+                }
+
+                OnUi(() =>
+                {
+                    _settings.SetString("Update.LastCheck", DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
+                    _settings.Save();
+                    Version current = UpdateChecker.CurrentVersion;
+                    if (latest == null || latest.Version <= current)
+                        return;
+                    if (_settings.GetString("Update.Skip", string.Empty) == latest.Version.ToString(3))
+                        return;
+                    Log.Info("Nova versão disponível: " + latest.Version.ToString(3));
+                    _updateBar.ShowRelease(latest, current);
+                });
+            });
+        }
+
+        private void DownloadUpdate()
+        {
+            ReleaseInfo release = _updateBar.Release;
+            Ui.OpenInBrowser(this, release != null ? release.PageUrl : UpdateChecker.LatestPage);
+            _updateBar.Visible = false;
+        }
+
+        private void SkipUpdate()
+        {
+            if (_updateBar.Release != null)
+            {
+                _settings.SetString("Update.Skip", _updateBar.Release.Version.ToString(3));
+                _settings.Save();
+            }
+
+            _updateBar.Visible = false;
+            SetStatus("Esta versão não será mais avisada. Para procurar de novo, use Sobre > Procurar atualizações.");
         }
 
         // ================================================================== threading helpers
