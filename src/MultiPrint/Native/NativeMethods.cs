@@ -243,23 +243,6 @@ namespace MultiPrint.Native
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool DestroyIcon(IntPtr hIcon);
 
-        // ------------------------------------------------------------------ uxtheme
-        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-        private static extern int SetWindowTheme(IntPtr hWnd, string pszSubAppName, string pszSubIdList);
-
-        /// <summary>Gives a list view the look of the File Explorer (light selection and hover) on Windows 7 and later.</summary>
-        public static void UseExplorerStyle(IntPtr hWnd)
-        {
-            try
-            {
-                SetWindowTheme(hWnd, "explorer", null);
-            }
-            catch (Exception)
-            {
-                // Without visual styles the classic look stays.
-            }
-        }
-
         // ------------------------------------------------------------------ shell32
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         public static extern int DragQueryFileW(IntPtr hDrop, uint iFile, StringBuilder lpszFile, int cch);

@@ -212,7 +212,8 @@ namespace MultiPrint.UI
                 VirtualMode = true,
                 AllowDrop = true,
                 SmallImageList = _listImages,
-                BorderStyle = BorderStyle.FixedSingle,
+                // A light 1-pixel frame comes from the host panel (UpdateEmptyState); the standard border is almost black.
+                BorderStyle = Ui.HighContrast ? BorderStyle.FixedSingle : BorderStyle.None,
                 Visible = false,
             };
 
@@ -224,7 +225,6 @@ namespace MultiPrint.UI
             _list.Columns.Add("Situação", widths != null ? widths[4] : Ui.S(220));
             _list.Columns.Add("Pasta", widths != null ? widths[5] : Ui.S(300));
 
-            _list.HandleCreated += (s, e) => NativeMethods.UseExplorerStyle(_list.Handle);
             _list.Resize += (s, e) => FillLastColumn();
             _list.ColumnWidthChanged += (s, e) =>
             {
@@ -1162,6 +1162,12 @@ namespace MultiPrint.UI
             // The list and the drop area take each other's place: the keyboard focus goes along, instead of
             // jumping to the first field of the settings panel (a blinking cursor in "Quantidade").
             bool moveFocus = ActiveControl == null || (empty ? _list.Focused : _dropZone.Focused);
+            if (!Ui.HighContrast)
+            {
+                _listHost.Padding = empty ? Padding.Empty : new Padding(1);
+                _listHost.BackColor = empty ? SystemColors.Window : Ui.Border;
+            }
+
             _dropZone.Visible = empty;
             _list.Visible = !empty;
             if (!empty)
