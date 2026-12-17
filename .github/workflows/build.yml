@@ -1,11 +1,10 @@
-# Compiles MultiPrint on Windows, runs the smoke test and publishes the portable zip and the
-# installer as the "MultiPrint" artifact of each run (Actions tab).
+# Compiles MultiPrint on Windows, runs the smoke test and keeps the portable zip and the installer as
+# the "MultiPrint" artifact of each run (Actions tab). Releases are published by release.yml.
 name: Compilar
 
 on:
   push:
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,15 +24,16 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Inno Setup 6
-        shell: pwsh
-        run: |
-          $found = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ }
-          if (-not $found) { choco install innosetup --no-progress -y }
-
+      # Same scripts as the "Publicar Release" button, so they are tested on every commit.
       - name: Compilar (versão portátil e instalador)
         shell: pwsh
-        run: ./build/build-release.ps1
+        run: |
+          $version = ./build/release-version.ps1 -WarnIfPublished
+          $iscc = ./build/get-innosetup.ps1
+          ./build/build-release.ps1 -Iscc $iscc -Version $version
+          $notes = Join-Path $env:RUNNER_TEMP 'notas.md'
+          ./build/release-notes.ps1 -Version $version -Output $notes
+          Get-Content $notes
 
       - name: Teste automático
         shell: pwsh

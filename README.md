@@ -10,7 +10,7 @@ Imprime **vários PDFs de uma só vez** no Windows 7 SP1, 8.1, 10 e 11, sem limi
 
 ## Download e instalação
 
-Gere os arquivos com o script de build (veja *Compilar*) ou baixe-os na aba **Actions** do GitHub, no artefato **MultiPrint** da execução mais recente.
+Baixe a versão mais recente na página **Releases** do repositório (veja *Publicar uma nova versão*), ou gere os arquivos com o script de build (veja *Compilar*). Cada envio ao GitHub também deixa os arquivos na aba **Actions**, no artefato **MultiPrint** da execução.
 
 | Arquivo | Como usar |
 | --- | --- |
@@ -69,6 +69,8 @@ Windows (gera `dist\MultiPrint-<versão>-portatil.zip` e, se o Inno Setup estive
 powershell -ExecutionPolicy Bypass -File build\build-release.ps1
 ```
 
+Opções: `-Version 1.2.3` troca a versão (o padrão é a do `src\MultiPrint\MultiPrint.csproj`) e `-Iscc caminho\ISCC.exe` escolhe o Inno Setup. O `build\get-innosetup.ps1` baixa o Inno Setup 6.4.1, a versão usada nos testes e compatível com o Windows 7, sem instalar nada, e mostra o caminho do `ISCC.exe`.
+
 Linux (o instalador é gerado pelo Wine quando a variável `ISCC` aponta para o `ISCC.exe`):
 
 ```
@@ -87,6 +89,17 @@ tests/MultiPrint.SmokeTest/bin/Release/MultiPrint.SmokeTest.exe pdfs-de-teste sa
 
 Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo corrompido, tamanhos, transparência) e imprime em arquivo: papel automático, modo imagem, cópias agrupadas com frente e verso, 300 páginas, arquivo com senha e arquivo corrompido no meio do lote. Com `--spool`, também envia trabalhos reais para a fila da impressora. O workflow `.github/workflows/build.yml` roda isso no Windows a cada envio ao GitHub.
 
+## Publicar uma nova versão
+
+O workflow **Publicar Release** (`.github/workflows/release.yml`) compila no Windows, roda o teste automático e publica um Release com o instalador, a versão portátil e a descrição (modelo em `.github/release-template.md`, com os SHA-256 dos arquivos).
+
+1. No GitHub, abra a aba **Actions** e escolha **Publicar Release** na lista à esquerda.
+2. Clique em **Run workflow**.
+3. Preencha a **Versão** (por exemplo `1.0.1`) ou deixe vazio para usar a do `MultiPrint.csproj`. As **Novidades** são opcionais e aparecem no topo do Release. Marque **versão de teste** para publicar como pré-lançamento.
+4. Clique no botão verde **Run workflow**. Em poucos minutos o Release aparece na página **Releases**.
+
+Nada é publicado se a compilação ou o teste falhar, nem se a versão já tiver sido publicada: nesse caso, informe uma versão maior.
+
 ## Estrutura
 
 ```
@@ -98,7 +111,8 @@ src/MultiPrint/
   Shell/                  menu do botão direito (COM DropTarget), Enviar para, instância única
   Core/                   configurações, registro de eventos, intervalos de páginas, coleta de arquivos
 installer/MultiPrint.iss  instalador (Inno Setup)
-build/                    scripts de build e download do PDFium
+build/                    scripts de build, download do PDFium e do Inno Setup, versão e notas do Release
+.github/                  workflows (build de cada envio e botão "Publicar Release") e modelo do Release
 docs/LEIA-ME.txt          instruções que vão junto com o programa
 tests/                    PDFs de teste e teste automático
 ```
