@@ -90,13 +90,15 @@ Abra o MultiPrint e arraste PDFs ou pastas para a área tracejada. Também dá p
 <table>
 <tr>
 <td width="50%"><img src="docs/images/imprimindo.png" alt="MultiPrint imprimindo: arquivos já enviados em verde, o arquivo atual em azul e a barra de progresso"></td>
-<td width="50%"><img src="docs/images/concluido.png" alt="Mensagem final: 12 arquivos enviados (172 páginas) para a impressora"></td>
+<td width="50%" align="center"><img src="docs/images/concluido.png" alt="Tela de conclusão: impressão enviada, 12 arquivos e 172 páginas, com os botões Abrir a fila da impressora, Limpar a lista e OK"></td>
 </tr>
 <tr>
 <td align="center"><sub>A lista mostra o andamento de cada arquivo.</sub></td>
 <td align="center"><sub>No fim, o resumo do que foi enviado.</sub></td>
 </tr>
 </table>
+
+No fim, uma tela mostra quantos arquivos e páginas foram para a impressora, com atalhos para abrir a fila da impressora e limpar a lista. Se algum arquivo tiver problema (senha, arquivo danificado), ele aparece ali com o motivo.
 
 As escolhas ficam salvas para a próxima vez. Frente e verso, cor, papel e bandeja são guardados para cada impressora; cópias e intervalo de páginas sempre começam em 1 e em "todas", por segurança.
 
