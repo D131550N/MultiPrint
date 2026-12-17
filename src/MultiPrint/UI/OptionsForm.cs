@@ -44,7 +44,7 @@ namespace MultiPrint.UI
             layout.Controls.Add(_folderMenu);
             layout.Controls.Add(_sendTo);
 
-            string note = "No Windows 11, estes itens aparecem no menu clássico: clique em \"Mostrar mais opções\" ou use Shift + F10.";
+            string note = "No Windows 11, estes itens aparecem no menu clássico: clique em \"Mostrar mais opções\" ou segure Shift ao clicar com o botão direito.";
             if (ShellIntegration.PdfVerbOnlyForAllUsers || ShellIntegration.FolderVerbOnlyForAllUsers)
                 note += "\nA integração foi instalada para todos os usuários; para removê-la, desinstale o MultiPrint.";
             var hint = Ui.Hint(note);

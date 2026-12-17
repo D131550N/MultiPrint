@@ -40,6 +40,9 @@ namespace MultiPrint.Printing
     /// <summary>Printer enumeration, driver settings (DEVMODE) and capabilities through the Win32 spooler API.</summary>
     internal static class PrinterService
     {
+        private const short DMBIN_AUTO = 7;
+        private const short DMBIN_FORMSOURCE = 15;
+
         public static List<string> GetPrinters()
         {
             var result = new List<string>();
@@ -209,10 +212,20 @@ namespace MultiPrint.Printing
             {
                 short[] ids = ReadShorts(printerName, NativeMethods.DC_BINS, count);
                 string[] names = ReadStrings(printerName, NativeMethods.DC_BINNAMES, count, 24);
+                bool autoNamed = false;
                 for (int i = 0; i < count; i++)
                 {
                     var bin = new BinInfo { Id = ids != null ? ids[i] : (short)0 };
                     bin.Name = names != null && !string.IsNullOrEmpty(names[i]) ? names[i] : "Bandeja " + bin.Id;
+
+                    // Drivers name the automatic tray in the language of Windows ("Automatically Select" on an
+                    // English Windows): it is the same choice everywhere, so it gets a Portuguese name.
+                    if ((bin.Id == DMBIN_AUTO || bin.Id == DMBIN_FORMSOURCE) && !autoNamed)
+                    {
+                        bin.Name = "Seleção automática";
+                        autoNamed = true;
+                    }
+
                     if (bin.Id != 0)
                         caps.Bins.Add(bin);
                 }

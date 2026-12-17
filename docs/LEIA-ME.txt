@@ -13,7 +13,7 @@ Pelo Explorador de Arquivos:
   1. Selecione os PDFs (quantos quiser), clique com o botão direito e escolha
      "Imprimir com MultiPrint".
      - No Windows 11 o item fica no menu completo: clique em "Mostrar mais opções"
-       (ou selecione os arquivos e pressione Shift + F10).
+       (ou segure a tecla Shift enquanto clica com o botão direito).
      - Em uma pasta: botão direito > "Imprimir PDFs com MultiPrint"
        (pega todos os PDFs da pasta e das subpastas).
      - Também dá para usar "Enviar para" > "MultiPrint (imprimir PDFs)".

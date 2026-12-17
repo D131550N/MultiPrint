@@ -13,7 +13,7 @@ Não precisa instalar mais nada: o Windows 7 usa o .NET Framework 3.5 que já ve
 
 ## Como usar
 
-- Selecione os PDFs no Explorador de Arquivos, clique com o botão direito e escolha **Imprimir com MultiPrint**. No Windows 11, o item fica em **Mostrar mais opções** (ou Shift + F10).
+- Selecione os PDFs no Explorador de Arquivos, clique com o botão direito e escolha **Imprimir com MultiPrint**. No Windows 11, o item fica em **Mostrar mais opções** (ou segure **Shift** ao clicar com o botão direito).
 - Nas pastas: **Imprimir PDFs com MultiPrint** (inclui as subpastas). Também há o item em **Enviar para**.
 - Ou abra o MultiPrint e arraste os PDFs ou pastas para a janela.
 - Escolha impressora, cópias, frente e verso, cor, papel (fixo ou automático pelo tamanho da página), bandeja, orientação e páginas, e clique em **Imprimir**.
