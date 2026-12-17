@@ -35,6 +35,9 @@ public static class Shot
 
     private delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
 
+    [DllImport("user32.dll")] private static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetMenuString(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMenuItemRect(IntPtr hwnd, IntPtr menu, uint item, out RECT rect);
     [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool AddPrinterDriverEx(string server, uint level, ref DRIVER_INFO_3 info, uint flags);
     [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -260,6 +263,46 @@ public static class Shot
         return SendMessage(bar, 0x0408, IntPtr.Zero, IntPtr.Zero).ToInt32(); // PBM_GETPOS
     }
 
+    // ------------------------------------------------------------------ popup menus
+
+    private static IntPtr MenuOf(IntPtr menuWindow)
+    {
+        return SendMessage(menuWindow, 0x01E1, IntPtr.Zero, IntPtr.Zero); // MN_GETHMENU
+    }
+
+    public static string MenuItems(IntPtr menuWindow)
+    {
+        IntPtr menu = MenuOf(menuWindow);
+        var items = new List<string>();
+        int count = menu != IntPtr.Zero ? GetMenuItemCount(menu) : 0;
+        for (int i = 0; i < count; i++)
+        {
+            var sb = new StringBuilder(256);
+            GetMenuString(menu, (uint)i, sb, sb.Capacity, 0x400); // MF_BYPOSITION
+            items.Add(sb.ToString());
+        }
+
+        return string.Join(" | ", items.ToArray());
+    }
+
+    /// <summary>Screen rectangle of the item of an open popup menu (#32768 window) whose text contains <paramref name="text"/>.</summary>
+    public static Rectangle MenuItemBounds(IntPtr menuWindow, string text)
+    {
+        IntPtr menu = MenuOf(menuWindow);
+        int count = menu != IntPtr.Zero ? GetMenuItemCount(menu) : 0;
+        for (int i = 0; i < count; i++)
+        {
+            var sb = new StringBuilder(256);
+            GetMenuString(menu, (uint)i, sb, sb.Capacity, 0x400);
+            RECT r;
+            if (sb.ToString().Replace("&", string.Empty).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                GetMenuItemRect(IntPtr.Zero, menu, (uint)i, out r))
+                return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        }
+
+        return Rectangle.Empty;
+    }
+
     // ------------------------------------------------------------------ printer driver
 
     /// <summary>Where AddPrinterDriverEx takes the driver files from (spool\drivers\x64).</summary>
@@ -298,6 +341,16 @@ public static class Shot
     }
 
     public static void MouseTo(int x, int y) { SetCursorPos(x, y); }
+
+    /// <summary>Moves the mouse with real input events, so menus and buttons show their hover state.</summary>
+    public static void Hover(int x, int y)
+    {
+        SetCursorPos(x - 2, y);
+        Thread.Sleep(50);
+        mouse_event(0x0001, 1, 0, 0, UIntPtr.Zero); // MOUSEEVENTF_MOVE
+        Thread.Sleep(50);
+        mouse_event(0x0001, 1, 0, 0, UIntPtr.Zero);
+    }
 
     /// <summary>Shift + right click: Windows 11 opens the classic context menu directly.</summary>
     public static void ShiftRightClick(int x, int y)

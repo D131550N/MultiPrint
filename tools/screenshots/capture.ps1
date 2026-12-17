@@ -50,11 +50,6 @@ function Find-Element($Root, $Property, $Value) {
     return $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
 }
 
-function Center($Element) {
-    $r = $Element.Current.BoundingRectangle
-    return New-Object Drawing.Point ([int]($r.X + $r.Width / 2)), ([int]($r.Y + $r.Height / 2))
-}
-
 # ---------------------------------------------------------------- screen
 Log "Sessão: $([Diagnostics.Process]::GetCurrentProcess().SessionId); tela: $([Shot]::ScreenSize())"
 foreach ($mode in @(@(1920, 1080), @(1680, 1050), @(1600, 900), @(1440, 900), @(1366, 768))) {
@@ -88,14 +83,14 @@ try {
     if (-not (Get-PrinterDriver -Name $base -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $base }
     $core = Get-PrinterDriver -Name $base
     $dependent = @($core.DependentFiles | Where-Object { $_ })
-    Log "Arquivos do PostScript: $($core.DriverPath) | $($core.ConfigFile) | $($core.HelpFile) | $($dependent -join ', ')"
+    Log "Arquivos do PostScript: $($core.Path) | $($core.ConfigFile) | $($core.HelpFile) | $($dependent -join ', ')"
     $driverDir = [Shot]::DriverDirectory()
-    foreach ($file in @($core.DriverPath, $core.ConfigFile, $core.HelpFile) + $dependent) {
+    foreach ($file in @($core.Path, $core.ConfigFile, $core.HelpFile) + $dependent) {
         if ($file) { Copy-Item -LiteralPath $file -Destination $driverDir -Force }
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'impressora-demo.ppd') -Destination (Join-Path $driverDir 'MPDEMO.PPD') -Force
     $leaf = { param($path) if ($path) { Split-Path $path -Leaf } else { $null } }
-    $code = [Shot]::AddDriver('Impressora Laser PS', (& $leaf $core.DriverPath), 'MPDEMO.PPD', (& $leaf $core.ConfigFile),
+    $code = [Shot]::AddDriver('Impressora Laser PS', (& $leaf $core.Path), 'MPDEMO.PPD', (& $leaf $core.ConfigFile),
         (& $leaf $core.HelpFile), [string[]]@($dependent | ForEach-Object { Split-Path $_ -Leaf }))
     if ($code -ne 0) { throw "AddPrinterDriverEx: erro $code" }
     $driverName = 'Impressora Laser PS'
@@ -199,7 +194,7 @@ try {
     Start-Process explorer.exe -ArgumentList "`"$Pdfs`""
     $folderName = Split-Path $Pdfs -Leaf
     $explorer = Wait-For { [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1 } 30 'Explorador de Arquivos'
-    [Shot]::Move($explorer, [int](($screen.Width - 1040) / 2), [int](($screen.Height - 720) / 2), 1040, 720)
+    [Shot]::Move($explorer, [int](($screen.Width - 980) / 2), [int](($screen.Height - 620) / 2), 980, 620)
     Start-Sleep -Seconds 2
     $shell = New-Object -ComObject Shell.Application
     $view = $null
@@ -223,13 +218,14 @@ try {
     $row = Wait-For { Find-Element $root ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::ListItem) } 15 'arquivo na lista do Explorador'
     $r = $row.Current.BoundingRectangle
     Log "Primeiro arquivo: $($row.Current.Name) em $r"
-    [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(90, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
+    # Right click beside the names (on the date), so the menu leaves the file names visible.
+    [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(300, $r.Width / 2)), [int]($r.Y + $r.Height / 2))
     $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
     Start-Sleep -Milliseconds 800
-    $entry = Find-Element ([Windows.Automation.AutomationElement]::FromHandle($menu)) ([Windows.Automation.AutomationElement]::NameProperty) 'Imprimir com MultiPrint'
-    if ($entry) {
-        $point = Center $entry
-        [Shot]::MouseTo($point.X, $point.Y)
+    Log "Menu: $([Shot]::MenuItems($menu))"
+    $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
+    if ($entry.Width -gt 0) {
+        [Shot]::Hover([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
         Start-Sleep -Milliseconds 700
     } else {
         Log 'Item "Imprimir com MultiPrint" não encontrado no menu.'
