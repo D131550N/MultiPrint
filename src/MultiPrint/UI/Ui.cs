@@ -65,6 +65,13 @@ namespace MultiPrint.UI
             return new Font(baseFont.FontFamily, size, FontStyle.Bold);
         }
 
+        /// <summary>Distance in pixels from the top of a line of text to its baseline, to line up texts of different sizes.</summary>
+        public static int Ascent(Font font)
+        {
+            FontFamily family = font.FontFamily;
+            return (int)Math.Round(font.GetHeight() * family.GetCellAscent(font.Style) / family.GetLineSpacing(font.Style));
+        }
+
         public static bool HighContrast { get { return SystemInformation.HighContrast; } }
 
         /// <summary>Text of the dialogs, a little softer than black.</summary>

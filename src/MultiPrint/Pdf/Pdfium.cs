@@ -137,17 +137,45 @@ namespace MultiPrint.Pdf
             }
         }
 
-        private static void LoadNativeLibrary()
+        /// <summary>The pdfium.dll in use, or the one that will be loaded; null when none is found.</summary>
+        public static string LibraryPath
+        {
+            get
+            {
+                if (_loadedFrom != null)
+                    return _loadedFrom;
+                foreach (string candidate in Candidates())
+                {
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+
+                return null;
+            }
+        }
+
+        /// <summary>Where pdfium.dll is looked for: the folder of this architecture, then next to MultiPrint.exe.</summary>
+        private static string[] Candidates()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string[] subDirs = IntPtr.Size == 8 ? new[] { "x64", "arm64", "" } : new[] { "x86", "" };
+            var candidates = new string[subDirs.Length];
+            for (int i = 0; i < subDirs.Length; i++)
+            {
+                candidates[i] = subDirs[i].Length == 0
+                    ? Path.Combine(baseDir, "pdfium.dll")
+                    : Path.Combine(Path.Combine(baseDir, subDirs[i]), "pdfium.dll");
+            }
+
+            return candidates;
+        }
+
+        private static void LoadNativeLibrary()
+        {
             string errors = string.Empty;
 
-            foreach (string sub in subDirs)
+            foreach (string candidate in Candidates())
             {
-                string candidate = sub.Length == 0
-                    ? Path.Combine(baseDir, "pdfium.dll")
-                    : Path.Combine(Path.Combine(baseDir, sub), "pdfium.dll");
                 if (!File.Exists(candidate))
                     continue;
 

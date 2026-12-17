@@ -165,7 +165,7 @@ namespace MultiPrint.UI
             _downButton = ToolButton("Descer", Icons.Down(icon), "Mover os selecionados para baixo (Alt+Seta para baixo)", (s, e) => MoveSelected(1));
             _sortButton = ToolButton("Ordenar", Icons.Sort(icon), "Ordenar a lista por nome do arquivo", (s, e) => SortBy(1, false));
             _optionsButton = ToolButton("Opções", Icons.Settings(icon), "Menu de contexto do Windows e outras opções", (s, e) => ShowOptions());
-            _aboutButton = ToolButton("Sobre", Icons.Info(icon), "Sobre o MultiPrint", (s, e) => ShowAbout());
+            _aboutButton = ToolButton("Sobre", Icons.Info(icon), "Sobre o MultiPrint (F1)", (s, e) => ShowAbout());
             _optionsButton.Alignment = ToolStripItemAlignment.Right;
             _aboutButton.Alignment = ToolStripItemAlignment.Right;
 
@@ -1054,6 +1054,12 @@ namespace MultiPrint.UI
                 return true;
             }
 
+            if (keyData == Keys.F1)
+            {
+                ShowAbout();
+                return true;
+            }
+
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -1781,13 +1787,13 @@ namespace MultiPrint.UI
             }
 
             var toPrint = new List<PdfItem>();
-            int skipped = 0;
+            var skipped = new List<string>();
             foreach (PdfItem item in _items)
             {
                 if (item.IsUsable)
                     toPrint.Add(item);
                 else
-                    skipped++;
+                    skipped.Add(item.Name + ": " + item.Message);
             }
 
             if (toPrint.Count == 0)
@@ -1797,29 +1803,8 @@ namespace MultiPrint.UI
             }
 
             int copies = (int)_copies.Value;
-            if (_settings.GetBool("ConfirmPrint", true))
-            {
-                long pages = 0;
-                bool unknown = false;
-                foreach (PdfItem item in toPrint)
-                {
-                    if (item.PageCount >= 0)
-                        pages += range.CountPages(item.PageCount);
-                    else
-                        unknown = true;
-                }
-
-                string message = "Imprimir " + Ui.Plural(toPrint.Count, "arquivo", "arquivos") + " na impressora:\n" + _printerName + "\n\n" +
-                                 "Páginas: " + pages.ToString("N0") + (unknown ? " ou mais" : string.Empty) +
-                                 (copies > 1 ? "  x  " + copies + " cópias" : string.Empty) +
-                                 (range.IsAll ? string.Empty : "  (somente " + _rangeText.Text.Trim() + " de cada arquivo)") + "\n" +
-                                 "Frente e verso: " + _duplexCombo.Text + "\n" +
-                                 "Papel: " + _paperCombo.Text;
-                if (skipped > 0)
-                    message += "\n\n" + Ui.Plural(skipped, "arquivo com problema será ignorado.", "arquivos com problema serão ignorados.");
-                if (MessageBox.Show(this, message, "Confirmar impressão", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
-                    return;
-            }
+            if (_settings.GetBool("ConfirmPrint", true) && !ConfirmPrinting(toPrint, skipped, range, copies))
+                return;
 
             DevMode mode = _devMode.Clone();
             ApplyCombosToDevMode(mode);
@@ -1884,6 +1869,43 @@ namespace MultiPrint.UI
             RefreshList();
             SetStatus("Preparando a impressão...");
             _printThread.Start();
+        }
+
+        /// <summary>Shows the summary before printing; false when the user gives up.</summary>
+        private bool ConfirmPrinting(List<PdfItem> toPrint, List<string> skipped, PageRange range, int copies)
+        {
+            var summary = new PrintSummary
+            {
+                Files = toPrint.Count,
+                Copies = copies,
+                Collate = _collate.Checked,
+                PrinterName = _printerName,
+            };
+
+            foreach (PdfItem item in toPrint)
+            {
+                if (item.PageCount >= 0)
+                    summary.Pages += range.CountPages(item.PageCount);
+                else
+                    summary.PagesUnknown = true;
+            }
+
+            if (!range.IsAll)
+                summary.Settings.Add(new KeyValuePair<string, string>("Páginas", _rangeText.Text.Trim() + " de cada arquivo"));
+            summary.Settings.Add(new KeyValuePair<string, string>("Papel", _paperCombo.Text));
+            summary.Settings.Add(new KeyValuePair<string, string>("Frente e verso", _duplexCombo.Text));
+            summary.Settings.Add(new KeyValuePair<string, string>("Cor", _colorCombo.Text));
+            summary.Skipped.AddRange(skipped);
+
+            using (var form = new ConfirmPrintForm(summary))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK)
+                    return false;
+                if (form.DontAskAgain)
+                    _settings.SetBool("ConfirmPrint", false); // saved with the print settings right after
+            }
+
+            return true;
         }
 
         private void PrintThreadMain()
@@ -2073,20 +2095,8 @@ namespace MultiPrint.UI
 
         private void ShowAbout()
         {
-            string version = typeof(MainForm).Assembly.GetName().Version.ToString(3);
-            string pdfium = Pdfium.LoadedFrom ?? "(carregado ao ler o primeiro PDF)";
-            MessageBox.Show(this,
-                "MultiPrint " + version + "\n" +
-                "Impressão de vários PDFs de uma só vez, sem limite de arquivos ou de páginas.\n\n" +
-                "Como usar:\n" +
-                "1. Arraste PDFs ou pastas para a janela (ou use o botão direito do mouse nos PDFs > \"" + ShellIntegration.PdfVerbText + "\").\n" +
-                "2. Escolha a impressora e as opções.\n" +
-                "3. Clique em Imprimir.\n\n" +
-                "Motor de PDF: PDFium (Google), licença BSD/Apache 2.0.\n" +
-                "Componente: " + pdfium + "\n" +
-                ".NET: " + Environment.Version + (IntPtr.Size == 8 ? " (64 bits)" : " (32 bits)") + "\n" +
-                "Registro de diagnóstico: " + Log.FilePath,
-                "Sobre o MultiPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using (var form = new AboutForm())
+                form.ShowDialog(this);
         }
 
         // ================================================================== threading helpers

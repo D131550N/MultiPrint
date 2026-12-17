@@ -50,6 +50,15 @@ function Find-Completion([int]$ProcessId, [IntPtr]$Main) {
     [Shot]::WindowsOfProcess($ProcessId) | Where-Object { $_ -ne $Main -and [Shot]::Text($_) -eq 'MultiPrint' } | Select-Object -First 1
 }
 
+# Another dialog of MultiPrint, by its title.
+function Find-Dialog([int]$ProcessId, [string]$Title) {
+    [Shot]::WindowsOfProcess($ProcessId) | Where-Object { [Shot]::Text($_) -eq $Title } | Select-Object -First 1
+}
+
+function Describe-Dialog([IntPtr]$Dialog) {
+    ([Shot]::Children($Dialog) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ }) -join ' | '
+}
+
 function Find-Element($Root, $Property, $Value) {
     $condition = New-Object Windows.Automation.PropertyCondition $Property, $Value
     return $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
@@ -128,7 +137,7 @@ New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
 $ini = @(
     '# MultiPrint - configurações do usuário',
     "Printer=$PrinterName",
-    'ConfirmPrint=0',
+    'ConfirmPrint=1',
     'Collate=1', 'Orientation=0', 'Scale=0', 'JobMode=0', 'Quality=0', 'Annotations=1',
     'Integration.Pdf=1', 'Integration.Folder=1', 'Integration.SendTo=1',
     "Window.Bounds=$x,$y,$width,$height"
@@ -163,9 +172,16 @@ Start-Sleep -Seconds 1
 Start-Sleep -Milliseconds 800
 Save-Window $window 'janela-com-arquivos'
 
-# ---------------------------------------------------------------- 3. printing
-# The progress bar and the "Cancelar" button get a window handle only when they are first shown.
+# ---------------------------------------------------------------- 3. confirmation and printing
 [Shot]::Click([Shot]::FindChild($window, 'Imprimir'))
+$confirm = Wait-For { Find-Dialog $process.Id 'Confirmar impressão' } 30 'confirmação da impressão'
+Log "Confirmação: $(Describe-Dialog $confirm)"
+[Shot]::MouseTo(4, 4)
+Start-Sleep -Seconds 1
+Save-Window $confirm 'confirmacao'
+[Shot]::Click([Shot]::FindChild($confirm, 'Imprimir'))
+
+# The progress bar and the "Cancelar" button get a window handle only when they are first shown.
 $captured = $false
 $bar = [IntPtr]::Zero
 $deadline = (Get-Date).AddSeconds(180)
@@ -185,16 +201,34 @@ if (-not $captured) { Save-Screen 'debug-impressao' }
 
 # The end of the job: the completion dialog ("Impressão enviada", files and pages, next steps).
 $dialog = Wait-For { Find-Completion $process.Id $window } 600 'tela de conclusão'
-Log "Conclusão: $(([Shot]::Children($dialog) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ }) -join ' | ')"
+Log "Conclusão: $(Describe-Dialog $dialog)"
 [Shot]::MouseTo(4, 4)
 Start-Sleep -Seconds 1
 Save-Window $dialog 'concluido'
 [Shot]::Click([Shot]::FindChild($dialog, 'OK'))
 Start-Sleep -Seconds 1
+
+# ---------------------------------------------------------------- 4. About (F1)
+try {
+    [Shot]::Activate($window)
+    Start-Sleep -Milliseconds 500
+    [Shot]::Keys(0, 0x70)  # F1
+    $about = Wait-For { Find-Dialog $process.Id 'Sobre o MultiPrint' } 15 'janela Sobre'
+    Log "Sobre: $(Describe-Dialog $about)"
+    [Shot]::MouseTo(4, 4)
+    Start-Sleep -Seconds 1
+    Save-Window $about 'sobre'
+    [Shot]::Click([Shot]::FindChild($about, 'OK'))
+    Start-Sleep -Seconds 1
+} catch {
+    Log "Sobre: $($_.Exception.Message)"
+    Save-Screen 'debug-sobre'
+}
+
 [Shot]::Close($window)
 if (-not $process.WaitForExit(15000)) { Save-Screen 'debug-fechar'; $process.Kill() }
 
-# ---------------------------------------------------------------- 4. Explorer context menu
+# ---------------------------------------------------------------- 5. Explorer context menu
 try {
     Start-Process explorer.exe -ArgumentList "`"$Pdfs`""
     $folderName = Split-Path $Pdfs -Leaf

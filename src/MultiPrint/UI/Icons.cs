@@ -30,6 +30,52 @@ namespace MultiPrint.UI
             }
         }
 
+        /// <summary>
+        /// The app icon as a bitmap of <paramref name="size"/> pixels, from the nearest frame of the .ico. Only the
+        /// bitmap frames are used (up to 128 pixels): the 256-pixel frame is a PNG, which older .NET versions cannot convert.
+        /// </summary>
+        public static Bitmap AppImage(int size)
+        {
+            int[] frames = { 16, 20, 24, 32, 40, 48, 64, 128 };
+            int frame = frames[frames.Length - 1];
+            foreach (int candidate in frames)
+            {
+                if (candidate >= size)
+                {
+                    frame = candidate;
+                    break;
+                }
+            }
+
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("MultiPrint.ico"))
+                {
+                    if (stream == null)
+                        return null;
+                    using (var icon = new Icon(stream, frame, frame))
+                    using (Bitmap source = icon.ToBitmap())
+                    {
+                        var bmp = new Bitmap(size, size);
+                        using (Graphics g = Graphics.FromImage(bmp))
+                        {
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            g.CompositingQuality = CompositingQuality.HighQuality;
+                            g.Clear(Color.Transparent);
+                            g.DrawImage(source, new Rectangle(0, 0, size, size));
+                        }
+
+                        return bmp;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         private delegate void Painter(Graphics g, float s);
 
         private static Bitmap Draw(int size, Painter painter)
@@ -402,6 +448,37 @@ namespace MultiPrint.UI
             path.AddLines(new[] { new PointF(x, y), new PointF(x + w - fold, y), new PointF(x + w, y + fold), new PointF(x + w, y + h), new PointF(x, y + h) });
             path.CloseFigure();
             return path;
+        }
+
+        /// <summary>Round blue badge with a white printer, for the print confirmation.</summary>
+        public static Bitmap PrintBadge(int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float u = size / 48f;
+                bool contrast = System.Windows.Forms.SystemInformation.HighContrast;
+                Color color = contrast ? System.Drawing.SystemColors.WindowText : Blue;
+
+                if (!contrast)
+                {
+                    using (var halo = new SolidBrush(Color.FromArgb(38, color)))
+                        g.FillEllipse(halo, 0f, 0f, 48f * u, 48f * u);
+                }
+
+                using (var brush = new SolidBrush(color))
+                    g.FillEllipse(brush, 5f * u, 5f * u, 38f * u, 38f * u);
+
+                int glyph = (int)Math.Round(22f * u);
+                Color body = contrast ? System.Drawing.SystemColors.Window : Color.White;
+                using (Bitmap printer = Printer(glyph, body, color))
+                    g.DrawImage(printer, (size - glyph) / 2, (size - glyph) / 2, glyph, glyph);
+            }
+
+            return bmp;
         }
 
         /// <summary>Color of the status badge at the end of printing.</summary>
