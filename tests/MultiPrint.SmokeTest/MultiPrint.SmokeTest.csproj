@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Console smoke test: PDF reading, page ranges, printer queries and real printing (to a file or a printer). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net35</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+    <PdfiumDir Condition="'$(PdfiumDir)' == ''">$(MSBuildThisFileDirectory)..\..\lib\pdfium\</PdfiumDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\MultiPrint\MultiPrint.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(PdfiumDir)x86\pdfium.dll" Link="x86\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(PdfiumDir)x86\pdfium.dll')" />
+    <None Include="$(PdfiumDir)x64\pdfium.dll" Link="x64\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(PdfiumDir)x64\pdfium.dll')" />
+    <None Include="$(PdfiumDir)arm64\pdfium.dll" Link="arm64\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(PdfiumDir)arm64\pdfium.dll')" />
+  </ItemGroup>
+
+</Project>

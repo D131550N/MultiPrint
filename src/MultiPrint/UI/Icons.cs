@@ -1,0 +1,312 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Reflection;
+
+namespace MultiPrint.UI
+{
+    /// <summary>Small vector icons drawn at run time, so they look the same and stay sharp at any DPI on Windows 7 to 11.</summary>
+    internal static class Icons
+    {
+        private static readonly Color Green = Color.FromArgb(46, 160, 67);
+        private static readonly Color Red = Color.FromArgb(214, 57, 57);
+        private static readonly Color Blue = Color.FromArgb(30, 99, 214);
+        private static readonly Color Ink = Color.FromArgb(70, 78, 90);
+        private static readonly Color PdfRed = Color.FromArgb(220, 38, 38);
+        private static readonly Color FolderYellow = Color.FromArgb(244, 190, 66);
+        private static readonly Color FolderDark = Color.FromArgb(214, 152, 32);
+
+        public static Icon AppIcon()
+        {
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("MultiPrint.ico"))
+                    return stream != null ? new Icon(stream) : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private delegate void Painter(Graphics g, float s);
+
+        private static Bitmap Draw(int size, Painter painter)
+        {
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                painter(g, size / 16f);
+            }
+
+            return bmp;
+        }
+
+        private static GraphicsPath RoundRect(float x, float y, float w, float h, float r)
+        {
+            var path = new GraphicsPath();
+            float d = r * 2;
+            if (d <= 0.01f)
+            {
+                path.AddRectangle(new RectangleF(x, y, w, h));
+                return path;
+            }
+
+            path.AddArc(x, y, d, d, 180, 90);
+            path.AddArc(x + w - d, y, d, d, 270, 90);
+            path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+            path.AddArc(x, y + h - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private static void Document(Graphics g, float s, float x, float y, float w, float h, bool pdfBand)
+        {
+            float fold = 3.5f * s;
+            using (var path = new GraphicsPath())
+            {
+                path.AddLine(x, y, x + w - fold, y);
+                path.AddLine(x + w - fold, y, x + w, y + fold);
+                path.AddLine(x + w, y + fold, x + w, y + h);
+                path.AddLine(x + w, y + h, x, y + h);
+                path.CloseFigure();
+                using (var fill = new SolidBrush(Color.White))
+                    g.FillPath(fill, path);
+                using (var pen = new Pen(Color.FromArgb(120, 128, 140), Math.Max(1f, 1f * s)))
+                    g.DrawPath(pen, path);
+            }
+
+            using (var pen = new Pen(Color.FromArgb(120, 128, 140), Math.Max(1f, 0.9f * s)))
+                g.DrawLines(pen, new[] { new PointF(x + w - fold, y), new PointF(x + w - fold, y + fold), new PointF(x + w, y + fold) });
+
+            if (pdfBand)
+            {
+                using (var band = new SolidBrush(PdfRed))
+                    g.FillRectangle(band, x - 1.2f * s, y + h * 0.52f, w * 0.78f, 3.6f * s);
+            }
+            else
+            {
+                using (var pen = new Pen(Color.FromArgb(170, 176, 186), Math.Max(1f, 0.9f * s)))
+                {
+                    for (int i = 0; i < 3; i++)
+                        g.DrawLine(pen, x + 2f * s, y + (5f + i * 2.4f) * s, x + w - 2f * s, y + (5f + i * 2.4f) * s);
+                }
+            }
+        }
+
+        private static void PlusBadge(Graphics g, float s, Color color)
+        {
+            float d = 8.2f * s;
+            float x = 16 * s - d - 0.2f * s, y = 16 * s - d - 0.2f * s;
+            using (var brush = new SolidBrush(color))
+                g.FillEllipse(brush, x, y, d, d);
+            using (var pen = new Pen(Color.White, Math.Max(1.2f, 1.6f * s)))
+            {
+                float cx = x + d / 2, cy = y + d / 2, r = d * 0.27f;
+                g.DrawLine(pen, cx - r, cy, cx + r, cy);
+                g.DrawLine(pen, cx, cy - r, cx, cy + r);
+            }
+        }
+
+        public static Bitmap AddFiles(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                Document(g, s, 2.5f * s, 0.8f * s, 9.5f * s, 12.5f * s, true);
+                PlusBadge(g, s, Green);
+            });
+        }
+
+        private static void Folder(Graphics g, float s, float x, float y, float w, float h)
+        {
+            using (var back = new SolidBrush(FolderDark))
+            using (var tab = RoundRect(x, y, w * 0.45f, h * 0.35f, 1f * s))
+                g.FillPath(back, tab);
+            using (var backBody = new SolidBrush(FolderDark))
+            using (var body = RoundRect(x, y + h * 0.18f, w, h * 0.82f, 1.2f * s))
+                g.FillPath(backBody, body);
+            using (var front = new SolidBrush(FolderYellow))
+            using (var body = RoundRect(x, y + h * 0.32f, w, h * 0.68f, 1.2f * s))
+                g.FillPath(front, body);
+        }
+
+        public static Bitmap AddFolder(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                Folder(g, s, 0.8f * s, 2.2f * s, 12.5f * s, 10.5f * s);
+                PlusBadge(g, s, Green);
+            });
+        }
+
+        public static Bitmap Remove(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                using (var brush = new SolidBrush(Red))
+                    g.FillEllipse(brush, 1.5f * s, 1.5f * s, 13f * s, 13f * s);
+                using (var pen = new Pen(Color.White, Math.Max(1.5f, 2f * s)))
+                    g.DrawLine(pen, 4.8f * s, 8f * s, 11.2f * s, 8f * s);
+            });
+        }
+
+        public static Bitmap Clear(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                using (var pen = new Pen(Ink, Math.Max(1f, 1.3f * s)))
+                using (var lid = new SolidBrush(Ink))
+                {
+                    g.FillRectangle(lid, 2.5f * s, 3f * s, 11f * s, 1.6f * s);
+                    g.FillRectangle(lid, 6f * s, 1.5f * s, 4f * s, 1.5f * s);
+                    using (var body = new GraphicsPath())
+                    {
+                        body.AddLines(new[]
+                        {
+                            new PointF(3.6f * s, 5.3f * s), new PointF(12.4f * s, 5.3f * s),
+                            new PointF(11.5f * s, 14.5f * s), new PointF(4.5f * s, 14.5f * s)
+                        });
+                        body.CloseFigure();
+                        g.DrawPath(pen, body);
+                    }
+
+                    g.DrawLine(pen, 6.5f * s, 7.3f * s, 6.8f * s, 12.5f * s);
+                    g.DrawLine(pen, 9.5f * s, 7.3f * s, 9.2f * s, 12.5f * s);
+                }
+            });
+        }
+
+        private static Bitmap Arrow(int size, bool up)
+        {
+            return Draw(size, (g, s) =>
+            {
+                using (var brush = new SolidBrush(Blue))
+                {
+                    var pts = up
+                        ? new[] { new PointF(8 * s, 1.5f * s), new PointF(14.2f * s, 8 * s), new PointF(10.2f * s, 8 * s), new PointF(10.2f * s, 14.5f * s), new PointF(5.8f * s, 14.5f * s), new PointF(5.8f * s, 8 * s), new PointF(1.8f * s, 8 * s) }
+                        : new[] { new PointF(8 * s, 14.5f * s), new PointF(14.2f * s, 8 * s), new PointF(10.2f * s, 8 * s), new PointF(10.2f * s, 1.5f * s), new PointF(5.8f * s, 1.5f * s), new PointF(5.8f * s, 8 * s), new PointF(1.8f * s, 8 * s) };
+                    g.FillPolygon(brush, pts);
+                }
+            });
+        }
+
+        public static Bitmap Up(int size) { return Arrow(size, true); }
+
+        public static Bitmap Down(int size) { return Arrow(size, false); }
+
+        public static Bitmap Sort(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                using (var font = new Font("Segoe UI", 5.2f * s, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var brush = new SolidBrush(Ink))
+                {
+                    g.DrawString("A", font, brush, 0.2f * s, -0.3f * s);
+                    g.DrawString("Z", font, brush, 0.2f * s, 7.6f * s);
+                }
+
+                using (var pen = new Pen(Blue, Math.Max(1f, 1.5f * s)))
+                using (var brush = new SolidBrush(Blue))
+                {
+                    g.DrawLine(pen, 11.5f * s, 1.5f * s, 11.5f * s, 11.5f * s);
+                    g.FillPolygon(brush, new[] { new PointF(8.3f * s, 10.5f * s), new PointF(14.7f * s, 10.5f * s), new PointF(11.5f * s, 14.8f * s) });
+                }
+            });
+        }
+
+        public static Bitmap Settings(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                float cx = 8 * s, cy = 8 * s;
+                using (var path = new GraphicsPath())
+                {
+                    const int teeth = 8;
+                    var pts = new PointF[teeth * 4];
+                    for (int i = 0; i < teeth; i++)
+                    {
+                        double a0 = (i * 2 * Math.PI) / teeth;
+                        double step = Math.PI / teeth;
+                        pts[i * 4 + 0] = Polar(cx, cy, 5.2f * s, a0 - step * 0.55);
+                        pts[i * 4 + 1] = Polar(cx, cy, 7.4f * s, a0 - step * 0.35);
+                        pts[i * 4 + 2] = Polar(cx, cy, 7.4f * s, a0 + step * 0.35);
+                        pts[i * 4 + 3] = Polar(cx, cy, 5.2f * s, a0 + step * 0.55);
+                    }
+
+                    path.AddPolygon(pts);
+                    path.AddEllipse(cx - 2.4f * s, cy - 2.4f * s, 4.8f * s, 4.8f * s);
+                    path.FillMode = FillMode.Alternate;
+                    using (var brush = new SolidBrush(Ink))
+                        g.FillPath(brush, path);
+                }
+            });
+        }
+
+        private static PointF Polar(float cx, float cy, float r, double angle)
+        {
+            return new PointF(cx + (float)(Math.Cos(angle) * r), cy + (float)(Math.Sin(angle) * r));
+        }
+
+        public static Bitmap Info(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                using (var brush = new SolidBrush(Blue))
+                    g.FillEllipse(brush, 1.2f * s, 1.2f * s, 13.6f * s, 13.6f * s);
+                using (var white = new SolidBrush(Color.White))
+                {
+                    g.FillEllipse(white, 7f * s, 3.6f * s, 2f * s, 2f * s);
+                    g.FillRectangle(white, 7.05f * s, 6.6f * s, 1.9f * s, 5.8f * s);
+                }
+            });
+        }
+
+        public static Bitmap Printer(int size, Color body)
+        {
+            return Draw(size, (g, s) =>
+            {
+                using (var paper = new SolidBrush(Color.White))
+                using (var outline = new Pen(body, Math.Max(1f, 1.1f * s)))
+                {
+                    g.FillRectangle(paper, 4f * s, 1f * s, 8f * s, 5f * s);
+                    g.DrawRectangle(outline, 4f * s, 1f * s, 8f * s, 5f * s);
+                }
+
+                using (var brush = new SolidBrush(body))
+                using (var chassis = RoundRect(0.8f * s, 5f * s, 14.4f * s, 6.8f * s, 1.4f * s))
+                    g.FillPath(brush, chassis);
+
+                using (var paper = new SolidBrush(Color.White))
+                using (var outline = new Pen(body, Math.Max(1f, 1.1f * s)))
+                {
+                    g.FillRectangle(paper, 4f * s, 9.5f * s, 8f * s, 5.5f * s);
+                    g.DrawRectangle(outline, 4f * s, 9.5f * s, 8f * s, 5.5f * s);
+                }
+
+                using (var led = new SolidBrush(Color.FromArgb(120, 220, 120)))
+                    g.FillEllipse(led, 12f * s, 6.5f * s, 1.6f * s, 1.6f * s);
+            });
+        }
+
+        /// <summary>Icon for list rows: a page with a red PDF band.</summary>
+        public static Bitmap PdfFile(int size)
+        {
+            return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, true));
+        }
+
+        /// <summary>Large illustration for the empty drop area.</summary>
+        public static Bitmap DropIllustration(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                Document(g, s, 1.2f * s, 2.4f * s, 8.5f * s, 11f * s, true);
+                Document(g, s, 4.2f * s, 1.4f * s, 8.5f * s, 11f * s, true);
+                Document(g, s, 7.2f * s, 0.4f * s, 8.5f * s, 11f * s, true);
+            });
+        }
+    }
+}

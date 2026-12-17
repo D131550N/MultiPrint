@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    MultiPrint targets .NET Framework 3.5 on purpose: the App.config lists the v4.0
+    runtime first and v2.0 second, so the same MultiPrint.exe runs on
+      - Windows 7 SP1 with only the built-in .NET 3.5.1, or with .NET 4.x
+      - Windows 8.1 / 10 / 11 with the built-in .NET 4.x (no extra install)
+    Keep the code free of APIs newer than .NET 3.5 (no Task, no async, no ValueTuple...).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net35</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>MultiPrint</AssemblyName>
+    <RootNamespace>MultiPrint</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationIcon>Resources\MultiPrint.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>MultiPrint</Product>
+    <AssemblyTitle>MultiPrint - impressão de PDFs em lote</AssemblyTitle>
+    <Description>Imprime vários arquivos PDF de uma só vez.</Description>
+    <Company>MultiPrint</Company>
+    <Copyright>Copyright © 2026</Copyright>
+    <NeutralLanguage>pt-BR</NeutralLanguage>
+
+    <!-- Folder that holds pdfium.dll per architecture (x86, x64, arm64). Filled by build/fetch-pdfium.* -->
+    <PdfiumDir Condition="'$(PdfiumDir)' == ''">$(MSBuildThisFileDirectory)..\..\lib\pdfium\</PdfiumDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\MultiPrint.ico" LogicalName="MultiPrint.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MultiPrint.SmokeTest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(PdfiumDir)x86\pdfium.dll" Link="x86\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(PdfiumDir)x86\pdfium.dll')" />
+    <None Include="$(PdfiumDir)x64\pdfium.dll" Link="x64\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(PdfiumDir)x64\pdfium.dll')" />
+    <None Include="$(PdfiumDir)arm64\pdfium.dll" Link="arm64\pdfium.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(PdfiumDir)arm64\pdfium.dll')" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="WarnMissingPdfium" BeforeTargets="Build" Condition="!Exists('$(PdfiumDir)x64\pdfium.dll')">
+    <Warning Text="pdfium.dll não encontrado em $(PdfiumDir). Execute build/fetch-pdfium.ps1 (Windows) ou build/fetch-pdfium.sh (Linux) antes de compilar." />
+  </Target>
+
+</Project>

@@ -1,0 +1,88 @@
+﻿MultiPrint - imprime vários PDFs de uma só vez
+==============================================
+
+Windows 7 SP1, 8.1, 10 e 11 (32 bits, 64 bits e ARM64).
+Sem limite de arquivos e sem limite de páginas.
+Não precisa de Adobe Reader nem de outro leitor de PDF: o MultiPrint tem o próprio
+leitor de PDF (PDFium, o mesmo usado pelo Google Chrome).
+
+
+COMO USAR
+---------
+Pelo Explorador de Arquivos:
+  1. Selecione os PDFs (quantos quiser), clique com o botão direito e escolha
+     "Imprimir com MultiPrint".
+     - No Windows 11 o item fica no menu completo: clique em "Mostrar mais opções"
+       (ou selecione os arquivos e pressione Shift + F10).
+     - Em uma pasta: botão direito > "Imprimir PDFs com MultiPrint"
+       (pega todos os PDFs da pasta e das subpastas).
+     - Também dá para usar "Enviar para" > "MultiPrint (imprimir PDFs)".
+  2. O MultiPrint abre com os arquivos na lista. Escolha a impressora e as
+     configurações e clique em "Imprimir".
+
+Pelo programa:
+  - Abra o MultiPrint e arraste os PDFs (ou pastas) para a janela, ou clique em
+    "Adicionar PDFs" / "Adicionar pasta".
+  - A ordem da lista é a ordem de impressão: use "Subir", "Descer" e "Ordenar".
+
+Se o MultiPrint já estiver aberto, os PDFs escolhidos depois entram na mesma lista.
+
+
+CONFIGURAÇÕES
+-------------
+Impressora ..... "Propriedades..." abre as opções do próprio driver da impressora
+                 (grampear, qualidade, perfuração...).
+Cópias ......... "Agrupar cópias" marcado: 1,2,3 - 1,2,3. Desmarcado: 1,1 - 2,2 - 3,3.
+Frente e verso . Somente frente, virar na borda longa ou na borda curta.
+Cor ............ Colorido ou preto e branco.
+Papel .......... "Automático": cada página sai no papel do mesmo tamanho (A4, A3,
+                 Carta...) se a impressora tiver esse papel; se não tiver, sai no
+                 papel padrão da impressora, ajustada a ele. Ou escolha um papel fixo.
+Bandeja ........ De onde sai o papel.
+Orientação ..... "Automática" gira as páginas deitadas para aproveitar o papel.
+Tamanho ........ Ajustar à página, reduzir só páginas grandes ou tamanho real (100%).
+Páginas ........ Todas ou só algumas, valendo para cada arquivo.
+                 Exemplos: 1   |   1-3, 5   |   2-  (da 2ª até a última)
+Envio .......... "Um trabalho por arquivo" ou "Um único trabalho" (tudo junto na fila,
+                 sem misturar com impressões de outras pessoas).
+Modo ........... "Vetorial" é o melhor. Se uma impressora imprimir alguma página em
+                 branco, com falhas ou com fontes erradas, use "Imagem 300 dpi".
+
+PDF com senha: dê dois cliques no arquivo da lista (ou botão direito > "Informar senha...").
+Arquivo danificado ou que não abre: é pulado e os outros são impressos normalmente.
+"Cancelar" interrompe a impressão a qualquer momento.
+
+
+INSTALAÇÃO
+----------
+Instalador (MultiPrint-...-instalador.exe):
+  - Não pede senha de administrador: instala só para o seu usuário.
+    Para instalar para todos os usuários do computador, escolha essa opção na
+    primeira tela (aí pede administrador).
+  - Remover: Painel de Controle > Programas > MultiPrint.
+
+Versão portátil (MultiPrint-...-portatil.zip):
+  - Extraia a pasta para onde quiser (por exemplo, Documentos) e abra o MultiPrint.exe.
+  - Na primeira vez ele mesmo coloca os itens no menu do botão direito (só para o
+    seu usuário). Para tirar: "Opções" e desmarque os itens.
+  - Mantenha juntos o MultiPrint.exe, o MultiPrint.exe.config e as pastas x86, x64
+    e arm64.
+
+Requisitos: nada para instalar. O Windows 7 usa o .NET Framework 3.5 que já vem
+com ele; o Windows 8.1, 10 e 11 usam o .NET Framework 4 que já vem com eles.
+
+Aviso do Windows ("O Windows protegeu o computador"): aparece porque o programa não
+tem assinatura digital paga. Clique em "Mais informações" > "Executar assim mesmo".
+
+
+PROBLEMAS
+---------
+- O item não aparece no menu: abra o MultiPrint uma vez e confira em "Opções".
+  No Windows 11, ele fica em "Mostrar mais opções".
+- Uma página saiu errada: em "Avançado", mude o "Modo" para "Imagem 300 dpi".
+- Registro do que aconteceu (útil para suporte):
+    %LOCALAPPDATA%\MultiPrint\MultiPrint.log
+- Configurações salvas:
+    %APPDATA%\MultiPrint\MultiPrint.ini
+
+Licenças dos componentes: THIRD-PARTY-NOTICES.txt

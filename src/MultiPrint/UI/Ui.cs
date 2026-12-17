@@ -1,0 +1,147 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace MultiPrint.UI
+{
+    /// <summary>DPI scaling, fonts and colors shared by the windows.</summary>
+    internal static class Ui
+    {
+        private static float _scale = -1;
+
+        public static float Scale
+        {
+            get
+            {
+                if (_scale < 0)
+                {
+                    try
+                    {
+                        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+                            _scale = Math.Max(1f, g.DpiX / 96f);
+                    }
+                    catch (Exception)
+                    {
+                        _scale = 1f;
+                    }
+                }
+
+                return _scale;
+            }
+        }
+
+        public static int S(int pixels) { return (int)Math.Round(pixels * Scale); }
+
+        public static Size S(int width, int height) { return new Size(S(width), S(height)); }
+
+        public static Padding P(int all) { return new Padding(S(all)); }
+
+        public static Padding P(int left, int top, int right, int bottom) { return new Padding(S(left), S(top), S(right), S(bottom)); }
+
+        /// <summary>Segoe UI 9 on Windows Vista and later.</summary>
+        public static Font BaseFont
+        {
+            get { return SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont; }
+        }
+
+        public static bool HighContrast { get { return SystemInformation.HighContrast; } }
+
+        public static Color Accent { get { return HighContrast ? SystemColors.Highlight : Color.FromArgb(30, 99, 214); } }
+
+        public static Color AccentDark { get { return HighContrast ? SystemColors.Highlight : Color.FromArgb(22, 78, 176); } }
+
+        public static Color PanelBack { get { return HighContrast ? SystemColors.Control : Color.FromArgb(246, 247, 249); } }
+
+        public static Color Border { get { return HighContrast ? SystemColors.ControlDark : Color.FromArgb(218, 221, 226); } }
+
+        public static Color MutedText { get { return HighContrast ? SystemColors.GrayText : Color.FromArgb(96, 104, 116); } }
+
+        public static Color Success { get { return HighContrast ? SystemColors.WindowText : Color.FromArgb(22, 128, 61); } }
+
+        public static Color Error { get { return HighContrast ? SystemColors.WindowText : Color.FromArgb(200, 40, 40); } }
+
+        public static Color Warning { get { return HighContrast ? SystemColors.WindowText : Color.FromArgb(180, 110, 0); } }
+
+        public static Label SectionTitle(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Font = new Font(BaseFont.FontFamily, BaseFont.SizeInPoints + 0.5f, FontStyle.Bold),
+                ForeColor = HighContrast ? SystemColors.WindowText : Color.FromArgb(40, 48, 60),
+                Margin = P(0, 12, 0, 4),
+            };
+        }
+
+        public static Label FieldLabel(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = P(0, 6, 8, 2),
+            };
+        }
+
+        public static Label Hint(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                ForeColor = MutedText,
+                Margin = P(0, 0, 0, 2),
+            };
+        }
+
+        public static ComboBox DropDown()
+        {
+            return new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill,
+                Margin = P(0, 3, 0, 3),
+                IntegralHeight = false,
+                MaxDropDownItems = 20,
+            };
+        }
+
+        public static string FormatSize(long bytes)
+        {
+            if (bytes < 0)
+                return string.Empty;
+            if (bytes < 1024)
+                return bytes + " B";
+            if (bytes < 1024 * 1024)
+                return (bytes / 1024.0).ToString("N0") + " KB";
+            if (bytes < 1024L * 1024 * 1024)
+                return (bytes / (1024.0 * 1024)).ToString("N1") + " MB";
+            return (bytes / (1024.0 * 1024 * 1024)).ToString("N2") + " GB";
+        }
+
+        public static string Plural(int count, string singular, string plural)
+        {
+            return count.ToString("N0") + " " + (count == 1 ? singular : plural);
+        }
+    }
+
+    /// <summary>A Panel without flicker.</summary>
+    internal class BufferedPanel : Panel
+    {
+        public BufferedPanel()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        }
+    }
+
+    /// <summary>A ListView that does not flicker while statuses are refreshed.</summary>
+    internal sealed class SmoothListView : ListView
+    {
+        public SmoothListView()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        }
+    }
+}

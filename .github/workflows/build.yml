@@ -1,0 +1,64 @@
+# Compiles MultiPrint on Windows, runs the smoke test and publishes the portable zip and the
+# installer as the "MultiPrint" artifact of each run (Actions tab).
+name: Compilar
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Inno Setup 6
+        shell: pwsh
+        run: |
+          $found = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ }
+          if (-not $found) { choco install innosetup --no-progress -y }
+
+      - name: Compilar (versão portátil e instalador)
+        shell: pwsh
+        run: ./build/build-release.ps1
+
+      - name: Teste automático
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          python -m pip install --disable-pip-version-check --quiet reportlab
+          python tests/make-test-pdfs.py "$env:RUNNER_TEMP\pdfs"
+          dotnet build tests/MultiPrint.SmokeTest/MultiPrint.SmokeTest.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe "$env:RUNNER_TEMP\pdfs" "$env:RUNNER_TEMP\saida" --no-printer
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # Informative only: build servers do not always have a printer driver.
+      - name: Teste de impressão (Microsoft Print to PDF)
+        shell: pwsh
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          $printer = Get-Printer -Name 'Microsoft Print to PDF' -ErrorAction SilentlyContinue
+          if (-not $printer) { Write-Host 'Impressora Microsoft Print to PDF ausente neste servidor: teste pulado.'; exit 0 }
+          & tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe "$env:RUNNER_TEMP\pdfs" "$env:RUNNER_TEMP\saida-impressao" 'Microsoft Print to PDF'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MultiPrint
+          path: dist/*
+          if-no-files-found: error
