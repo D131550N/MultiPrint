@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Principal;
 using Microsoft.Win32;
 using MultiPrint.Core;
 using MultiPrint.Native;
@@ -168,6 +169,7 @@ namespace MultiPrint.Shell
 
             if (!allUsers)
             {
+                UpdateMachineComServer(exe, pdf || folder);
                 if (sendTo)
                     CreateSendTo(exe);
                 else
@@ -188,9 +190,15 @@ namespace MultiPrint.Shell
             }
 
             if (allUsers)
+            {
                 DeleteTree(Registry.LocalMachine, MachineDefaultsPath);
+            }
             else
+            {
+                UpdateMachineComServer(ExecutablePath, false);
                 DeleteSendTo();
+            }
+
             NotifyShell();
             Log.Info("Integração removida " + (allUsers ? "(todos os usuários)" : "(usuário)"));
         }
@@ -205,9 +213,13 @@ namespace MultiPrint.Shell
             string exe = ExecutablePath;
             string server = GetRegisteredServerPath();
             bool serverMissing = server == null || !File.Exists(server);
-            bool serverIsUs = server != null && string.Equals(Path.GetFullPath(server), exe, StringComparison.OrdinalIgnoreCase);
+            bool serverIsUs = SamePath(server, exe);
 
-            if ((pdf && (!IsPdfVerbRegistered() || serverMissing)) || (folder && (!IsFolderVerbRegistered() || serverMissing)))
+            // With UAC turned off, Explorer only finds the COM server registered per machine.
+            string machineServer = IsElevated ? GetMachineServerPath() : null;
+            bool repair = serverMissing || (IsElevated && (machineServer == null || !File.Exists(machineServer)));
+
+            if ((pdf && (!IsPdfVerbRegistered() || repair)) || (folder && (!IsFolderVerbRegistered() || repair)))
             {
                 if (serverMissing || serverIsUs)
                 {
@@ -227,6 +239,82 @@ namespace MultiPrint.Shell
             }
 
             return changed;
+        }
+
+        // ------------------------------------------------------------------ elevated Explorer (UAC turned off)
+
+        /// <summary>
+        /// True when MultiPrint runs with a full administrator token: UAC turned off, or the built-in Administrator
+        /// account. Explorer is then elevated too, and COM in elevated processes reads only per-machine
+        /// registrations (HKLM), so a per-user registration also needs the COM server under HKLM.
+        /// </summary>
+        private static bool IsElevated
+        {
+            get
+            {
+                try
+                {
+                    return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+        }
+
+        private static string GetMachineServerPath()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\Classes\CLSID\" + ClsidString + @"\LocalServer32"))
+                    return ParseExecutable(key != null ? key.GetValue(null) as string : null);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Per-user registration made with a full administrator token: also registers (or removes) the COM server
+        /// per machine, without touching a registration that belongs to another existing MultiPrint installation.
+        /// </summary>
+        private static void UpdateMachineComServer(string exe, bool register)
+        {
+            if (!IsElevated)
+                return;
+            try
+            {
+                string current = GetMachineServerPath();
+                bool ours = SamePath(current, exe);
+                bool free = current == null || !File.Exists(current);
+                if (register ? !(ours || free) : !ours)
+                    return;
+                using (RegistryKey classes = OpenClassesRoot(true, true))
+                {
+                    if (register)
+                        WriteComServer(classes, exe);
+                    else
+                        DeleteComServer(classes);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Falha ao atualizar o registro do servidor COM para todo o computador", ex);
+            }
+        }
+
+        private static bool SamePath(string a, string b)
+        {
+            try
+            {
+                return a != null && b != null && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private static void WriteComServer(RegistryKey classes, string exe)

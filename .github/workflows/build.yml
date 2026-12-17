@@ -57,6 +57,15 @@ jobs:
           & tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe "$env:RUNNER_TEMP\pdfs" "$env:RUNNER_TEMP\saida-impressao" 'Microsoft Print to PDF'
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # The test prints to files (PDF, despite the .ps name): kept for a few days to look at the pages.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teste-de-impressao
+          path: ${{ runner.temp }}/saida-impressao
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@v4
         with:
           name: MultiPrint
