@@ -403,5 +403,70 @@ namespace MultiPrint.UI
             path.CloseFigure();
             return path;
         }
+
+        /// <summary>Color of the status badge at the end of printing.</summary>
+        public static Color BadgeColor(CompletionKind kind)
+        {
+            switch (kind)
+            {
+                case CompletionKind.Success: return Color.FromArgb(16, 137, 62);
+                case CompletionKind.Warning: return Color.FromArgb(226, 140, 0);
+                case CompletionKind.Failed: return Color.FromArgb(209, 52, 56);
+                default: return Color.FromArgb(112, 120, 132);
+            }
+        }
+
+        /// <summary>
+        /// Round badge for the end of printing, on a soft halo: a check (all sent), an exclamation mark (some
+        /// problems), a cross (nothing printed) or a stop square (canceled).
+        /// </summary>
+        public static Bitmap StatusBadge(int size, CompletionKind kind)
+        {
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float u = size / 48f;
+                bool contrast = System.Windows.Forms.SystemInformation.HighContrast;
+                Color color = contrast ? System.Drawing.SystemColors.WindowText : BadgeColor(kind);
+                Color glyph = contrast ? System.Drawing.SystemColors.Window : Color.White;
+
+                if (!contrast)
+                {
+                    using (var halo = new SolidBrush(Color.FromArgb(38, color)))
+                        g.FillEllipse(halo, 0f, 0f, 48f * u, 48f * u);
+                }
+
+                using (var brush = new SolidBrush(color))
+                    g.FillEllipse(brush, 5f * u, 5f * u, 38f * u, 38f * u);
+
+                using (var pen = new Pen(glyph, 4.2f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                using (var fill = new SolidBrush(glyph))
+                {
+                    switch (kind)
+                    {
+                        case CompletionKind.Success:
+                            g.DrawLines(pen, new[] { new PointF(15.5f * u, 24.8f * u), new PointF(21.4f * u, 30.6f * u), new PointF(32.8f * u, 18.6f * u) });
+                            break;
+                        case CompletionKind.Warning:
+                            g.DrawLine(pen, 24f * u, 14.6f * u, 24f * u, 26.4f * u);
+                            g.FillEllipse(fill, 21.3f * u, 30.6f * u, 5.4f * u, 5.4f * u);
+                            break;
+                        case CompletionKind.Failed:
+                            g.DrawLine(pen, 17.6f * u, 17.6f * u, 30.4f * u, 30.4f * u);
+                            g.DrawLine(pen, 30.4f * u, 17.6f * u, 17.6f * u, 30.4f * u);
+                            break;
+                        default:
+                            using (GraphicsPath square = RoundRect(17.8f * u, 17.8f * u, 12.4f * u, 12.4f * u, 2.4f * u))
+                                g.FillPath(fill, square);
+                            break;
+                    }
+                }
+            }
+
+            return bmp;
+        }
     }
 }

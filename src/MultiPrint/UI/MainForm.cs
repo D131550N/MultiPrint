@@ -906,11 +906,11 @@ namespace MultiPrint.UI
             SetStatus(Ui.Plural(indexes.Count, "arquivo removido da lista", "arquivos removidos da lista") + ".");
         }
 
-        private void ClearList()
+        private void ClearList(bool confirm = true)
         {
             if (IsPrinting || _items.Count == 0)
                 return;
-            if (_items.Count > 20 && MessageBox.Show(this, "Remover todos os " + _items.Count.ToString("N0") + " arquivos da lista?", "MultiPrint",
+            if (confirm && _items.Count > 20 && MessageBox.Show(this, "Remover todos os " + _items.Count.ToString("N0") + " arquivos da lista?", "MultiPrint",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
             _items.Clear();
@@ -2001,28 +2001,17 @@ namespace MultiPrint.UI
                 return;
             }
 
-            string details = string.Empty;
-            for (int i = 0; i < problems.Count && i < 12; i++)
-                details += "\n• " + problems[i];
-            if (problems.Count > 12)
-                details += "\n• ... e mais " + (problems.Count - 12);
-
-            if (canceled)
+            CompletionKind kind = canceled ? CompletionKind.Canceled
+                : ok + warnings == 0 ? CompletionKind.Failed
+                : problems.Count > 0 ? CompletionKind.Warning
+                : CompletionKind.Success;
+            if (!ContainsFocus)
+                BringToFrontSafely();
+            using (var form = new CompletionForm(kind, ok + warnings, items.Count, pages, _printerName, problems))
             {
-                MessageBox.Show(this, "Impressão cancelada.\n\n" + sent + " antes do cancelamento continuam na fila da impressora." + details,
-                    "MultiPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            else if (problems.Count > 0)
-            {
-                MessageBox.Show(this, sent + " para \"" + _printerName + "\".\n\nAtenção:" + details, "MultiPrint",
-                    MessageBoxButtons.OK, failed > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
-            }
-            else
-            {
-                if (!ContainsFocus)
-                    BringToFrontSafely();
-                MessageBox.Show(this, "Pronto! " + sent + " para a impressora \"" + _printerName + "\".", "MultiPrint",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                form.ShowDialog(this);
+                if (form.ClearListRequested)
+                    ClearList(false);
             }
         }
 

@@ -45,7 +45,33 @@ namespace MultiPrint.UI
             get { return SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont; }
         }
 
+        /// <summary>
+        /// Heading font, <paramref name="extraPoints"/> larger than the base font: Segoe UI Semibold where the base font is
+        /// Segoe UI (Windows Vista and later), the bold base font elsewhere.
+        /// </summary>
+        public static Font TitleFont(float extraPoints)
+        {
+            Font baseFont = BaseFont;
+            float size = baseFont.SizeInPoints + extraPoints;
+            if (baseFont.FontFamily.Name == "Segoe UI")
+            {
+                // A missing family silently becomes Microsoft Sans Serif: the name tells whether it exists.
+                var semibold = new Font("Segoe UI Semibold", size, FontStyle.Regular);
+                if (semibold.Name == "Segoe UI Semibold")
+                    return semibold;
+                semibold.Dispose();
+            }
+
+            return new Font(baseFont.FontFamily, size, FontStyle.Bold);
+        }
+
         public static bool HighContrast { get { return SystemInformation.HighContrast; } }
+
+        /// <summary>Text of the dialogs, a little softer than black.</summary>
+        public static Color BodyText { get { return HighContrast ? SystemColors.WindowText : Color.FromArgb(52, 58, 68); } }
+
+        /// <summary>Headings.</summary>
+        public static Color HeadingText { get { return HighContrast ? SystemColors.WindowText : Color.FromArgb(28, 33, 41); } }
 
         public static Color Accent { get { return HighContrast ? SystemColors.Highlight : Color.FromArgb(30, 99, 214); } }
 
@@ -107,6 +133,25 @@ namespace MultiPrint.UI
                 IntegralHeight = false,
                 MaxDropDownItems = 20,
             };
+        }
+
+        /// <summary>A rectangle with round corners of the given radius.</summary>
+        public static GraphicsPath RoundedRect(Rectangle bounds, int radius)
+        {
+            var path = new GraphicsPath();
+            int d = radius * 2;
+            if (d <= 0)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+
+            path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
         }
 
         public static string FormatSize(long bytes)
@@ -222,19 +267,9 @@ namespace MultiPrint.UI
                 : Ui.Accent;
             Color text = Enabled ? Color.White : Color.FromArgb(128, 135, 146);
 
-            var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-            int radius = Ui.S(6);
-            using (var path = new GraphicsPath())
-            {
-                int d = radius * 2;
-                path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
-                path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
-                path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-                path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
-                path.CloseFigure();
-                using (var brush = new SolidBrush(fill))
-                    g.FillPath(brush, path);
-            }
+            using (GraphicsPath path = Ui.RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), Ui.S(6)))
+            using (var brush = new SolidBrush(fill))
+                g.FillPath(brush, path);
 
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
             Image image = Enabled ? EnabledImage : DisabledImage;

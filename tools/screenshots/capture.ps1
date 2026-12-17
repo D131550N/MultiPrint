@@ -45,6 +45,11 @@ function Save-Screen([string]$Name) {
     [Shot]::CaptureScreen((New-Object Drawing.Rectangle 0, 0, $size.Width, $size.Height), (Join-Path $Output "$Name.png"))
 }
 
+# The completion dialog: a window of MultiPrint titled just "MultiPrint" (the main window has a longer title).
+function Find-Completion([int]$ProcessId, [IntPtr]$Main) {
+    [Shot]::WindowsOfProcess($ProcessId) | Where-Object { $_ -ne $Main -and [Shot]::Text($_) -eq 'MultiPrint' } | Select-Object -First 1
+}
+
 function Find-Element($Root, $Property, $Value) {
     $condition = New-Object Windows.Automation.PropertyCondition $Property, $Value
     return $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
@@ -172,19 +177,19 @@ while ((Get-Date) -lt $deadline) {
         $captured = $true
         break
     }
-    if ([Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::ClassOf($_) -eq '#32770' }) { break }
+    if (Find-Completion $process.Id $window) { break }
     Start-Sleep -Milliseconds 50
 }
 Log "Progresso na captura: $(if ($bar -ne [IntPtr]::Zero) { [Shot]::ProgressPosition($bar) }) (capturado=$captured)"
 if (-not $captured) { Save-Screen 'debug-impressao' }
 
-# The end of the job shows "Pronto! ... enviados para a impressora".
-$message = Wait-For { [Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::ClassOf($_) -eq '#32770' } | Select-Object -First 1 } 600 'mensagem de conclusão'
-Log "Mensagem: $(([Shot]::Children($message) | ForEach-Object { [Shot]::Text($_) }) -join ' | ')"
+# The end of the job: the completion dialog ("Impressão enviada", files and pages, next steps).
+$dialog = Wait-For { Find-Completion $process.Id $window } 600 'tela de conclusão'
+Log "Conclusão: $(([Shot]::Children($dialog) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ }) -join ' | ')"
 [Shot]::MouseTo(4, 4)
 Start-Sleep -Seconds 1
-Save-Window $window 'concluido'
-[Shot]::Click([Shot]::FindChild($message, 'OK'))
+Save-Window $dialog 'concluido'
+[Shot]::Click([Shot]::FindChild($dialog, 'OK'))
 Start-Sleep -Seconds 1
 [Shot]::Close($window)
 if (-not $process.WaitForExit(15000)) { Save-Screen 'debug-fechar'; $process.Kill() }

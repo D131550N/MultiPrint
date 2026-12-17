@@ -53,6 +53,17 @@ jobs:
           python tools/screenshots/frame.py "$env:RUNNER_TEMP\capturas\originais" "$env:RUNNER_TEMP\capturas\prontas"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Imagens no log
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\capturas\originais" -Filter *.png -ErrorAction SilentlyContinue | Where-Object Name -notlike 'debug-*' | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            Write-Output "=====BEGIN $($_.Name)====="
+            for ($i = 0; $i -lt $b.Length; $i += 8000) { Write-Output $b.Substring($i, [Math]::Min(8000, $b.Length - $i)) }
+            Write-Output "=====END $($_.Name)====="
+          }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
