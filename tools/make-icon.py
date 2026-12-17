@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Generates src/MultiPrint/Resources/MultiPrint.ico (and a PNG preview).
 
-Usage: python3 tools/make-icon.py [output.ico] [preview.png]
+Usage: python3 tools/make-icon.py [output.ico] [preview.png] [--docs docs/images]
 Needs Pillow. Frames: 16-128 px as 32-bit BMP (works everywhere), 256 px as PNG.
+--docs also writes the README pictures: icone.png (512 px) and icone-tamanhos.png.
 """
 import io
+import os
 import struct
 import sys
 
@@ -109,9 +111,56 @@ def png_frame(img):
     return out.getvalue()
 
 
+LABEL_FONTS = [
+    "/usr/share/fonts/opentype/inter/Inter-Medium.otf",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+
+def label_font(size):
+    for path in LABEL_FONTS:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def docs_images(folder):
+    """README pictures: the icon at 512 px, and the sizes of the .ico side by side with their labels."""
+    os.makedirs(folder, exist_ok=True)
+    draw_icon(512).save(os.path.join(folder, "icone.png"), optimize=True)
+
+    sizes = [128, 64, 48, 32, 24, 16]
+    margin, gap, base = 16, 48, 144  # base: bottom line of the icons
+    sheet = Image.new("RGBA", (2 * margin + sum(sizes) + gap * (len(sizes) - 1), 188), (0, 0, 0, 0))
+    text_mask = Image.new("L", sheet.size, 0)
+    draw = ImageDraw.Draw(text_mask)
+    font = label_font(14)
+    x = margin
+    for s in sizes:
+        sheet.alpha_composite(draw_icon(s), (x, base - s))
+        text = "%d px" % s
+        draw.text((x + s / 2.0 - draw.textlength(text, font=font) / 2.0, base + 14), text, font=font, fill=255)
+        x += s + gap
+
+    # Gray labels drawn through a mask, so their edges stay clean on a transparent background.
+    labels = Image.new("RGBA", sheet.size, (139, 148, 158, 255))
+    labels.putalpha(text_mask)
+    sheet.alpha_composite(labels)
+    sheet.save(os.path.join(folder, "icone-tamanhos.png"), optimize=True)
+
+
 def main():
-    ico_path = sys.argv[1] if len(sys.argv) > 1 else "src/MultiPrint/Resources/MultiPrint.ico"
-    preview = sys.argv[2] if len(sys.argv) > 2 else None
+    args = sys.argv[1:]
+    docs = None
+    if "--docs" in args:
+        i = args.index("--docs")
+        docs = args[i + 1]
+        del args[i:i + 2]
+    ico_path = args[0] if len(args) > 0 else "src/MultiPrint/Resources/MultiPrint.ico"
+    preview = args[1] if len(args) > 1 else None
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     frames = []
     for s in sizes:
@@ -138,6 +187,8 @@ def main():
             sheet.alpha_composite(img, (x, 10))
             x += s + 10
         sheet.save(preview)
+    if docs:
+        docs_images(docs)
     print("wrote", ico_path, len(out), "bytes")
 
 

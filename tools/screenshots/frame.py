@@ -11,6 +11,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter
 
 RADIUS = 8        # Windows 11 window corners
+TRIM = 1          # the outer pixels of the window bounds show the desktop through the window border
+OUTLINE = 36      # opacity of the thin gray outline that takes the place of the window border
 MARGIN = 36       # room for the shadow
 BLUR = 14
 OFFSET = (0, 8)
@@ -19,7 +21,11 @@ SHADOW = 80       # shadow opacity (0-255)
 
 def frame(src, dst):
     shot = Image.open(src).convert("RGBA")
+    shot = shot.crop((TRIM, TRIM, shot.width - TRIM, shot.height - TRIM))
     w, h = shot.size
+    outline = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(outline).rounded_rectangle([0, 0, w - 1, h - 1], radius=RADIUS, outline=(0, 0, 0, OUTLINE))
+    shot.alpha_composite(outline)
     mask = Image.new("L", (w, h), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=RADIUS, fill=255)
     shot.putalpha(mask)
