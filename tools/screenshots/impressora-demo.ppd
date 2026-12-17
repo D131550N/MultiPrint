@@ -1,0 +1,89 @@
+*PPD-Adobe: "4.3"
+*% PostScript printer used only by tools/screenshots/capture.ps1 (README screenshots):
+*% color, two-sided printing and three trays, so the MultiPrint window shows those options.
+*FormatVersion: "4.3"
+*FileVersion: "1.0"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*PCFileName: "MPDEMO.PPD"
+*Manufacturer: "MultiPrint"
+*Product: "(Impressora Laser PS)"
+*PSVersion: "(3011.104) 0"
+*ModelName: "Impressora Laser PS"
+*ShortNickName: "Impressora Laser PS"
+*NickName: "Impressora Laser PS"
+*LanguageLevel: "3"
+*ColorDevice: True
+*DefaultColorSpace: CMYK
+*FileSystem: False
+*Throughput: "35"
+*LandscapeOrientation: Plus90
+*TTRasterizer: Type42
+*FreeVM: "16000000"
+
+*OpenUI *Duplex/Frente e verso: PickOne
+*OrderDependency: 50 AnySetup *Duplex
+*DefaultDuplex: None
+*Duplex None/Desligado: "<</Duplex false>> setpagedevice"
+*Duplex DuplexNoTumble/Borda longa: "<</Duplex true /Tumble false>> setpagedevice"
+*Duplex DuplexTumble/Borda curta: "<</Duplex true /Tumble true>> setpagedevice"
+*CloseUI: *Duplex
+
+*OpenUI *InputSlot/Bandeja: PickOne
+*OrderDependency: 20 AnySetup *InputSlot
+*DefaultInputSlot: Tray1
+*InputSlot Tray1/Bandeja 1: "<</ManualFeed false /MediaPosition 0>> setpagedevice"
+*InputSlot Tray2/Bandeja 2: "<</ManualFeed false /MediaPosition 1>> setpagedevice"
+*InputSlot Manual/Alimentador manual: "<</ManualFeed true>> setpagedevice"
+*CloseUI: *InputSlot
+
+*OpenUI *Resolution/Resolu<E7><E3>o: PickOne
+*OrderDependency: 40 AnySetup *Resolution
+*DefaultResolution: 600dpi
+*Resolution 600dpi/600 dpi: "<</HWResolution [600 600]>> setpagedevice"
+*Resolution 1200dpi/1200 dpi: "<</HWResolution [1200 1200]>> setpagedevice"
+*CloseUI: *Resolution
+
+*OpenUI *PageSize: PickOne
+*OrderDependency: 30 AnySetup *PageSize
+*DefaultPageSize: A4
+*PageSize A4/A4: "<</PageSize [595 842] /ImagingBBox null>> setpagedevice"
+*PageSize A3/A3: "<</PageSize [842 1191] /ImagingBBox null>> setpagedevice"
+*PageSize A5/A5: "<</PageSize [420 595] /ImagingBBox null>> setpagedevice"
+*PageSize Letter/Carta: "<</PageSize [612 792] /ImagingBBox null>> setpagedevice"
+*PageSize Legal/Of<ED>cio: "<</PageSize [612 1008] /ImagingBBox null>> setpagedevice"
+*CloseUI: *PageSize
+
+*OpenUI *PageRegion: PickOne
+*OrderDependency: 30 AnySetup *PageRegion
+*DefaultPageRegion: A4
+*PageRegion A4/A4: "<</PageSize [595 842] /ImagingBBox null>> setpagedevice"
+*PageRegion A3/A3: "<</PageSize [842 1191] /ImagingBBox null>> setpagedevice"
+*PageRegion A5/A5: "<</PageSize [420 595] /ImagingBBox null>> setpagedevice"
+*PageRegion Letter/Carta: "<</PageSize [612 792] /ImagingBBox null>> setpagedevice"
+*PageRegion Legal/Of<ED>cio: "<</PageSize [612 1008] /ImagingBBox null>> setpagedevice"
+*CloseUI: *PageRegion
+
+*DefaultImageableArea: A4
+*ImageableArea A4/A4: "12 12 583 830"
+*ImageableArea A3/A3: "12 12 830 1179"
+*ImageableArea A5/A5: "12 12 408 583"
+*ImageableArea Letter/Carta: "12 12 600 780"
+*ImageableArea Legal/Of<ED>cio: "12 12 600 996"
+
+*DefaultPaperDimension: A4
+*PaperDimension A4/A4: "595 842"
+*PaperDimension A3/A3: "842 1191"
+*PaperDimension A5/A5: "420 595"
+*PaperDimension Letter/Carta: "612 792"
+*PaperDimension Legal/Of<ED>cio: "612 1008"
+
+*DefaultFont: Courier
+*Font Courier: Standard "(002.004S)" Standard ROM
+*Font Courier-Bold: Standard "(002.004S)" Standard ROM
+*Font Helvetica: Standard "(001.006S)" Standard ROM
+*Font Helvetica-Bold: Standard "(001.007S)" Standard ROM
+*Font Times-Roman: Standard "(001.007S)" Standard ROM
+*Font Times-Bold: Standard "(001.007S)" Standard ROM
+*Font Symbol: Special "(001.007S)" Special ROM
+*% End of file

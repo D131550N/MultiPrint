@@ -26,7 +26,19 @@ public static class Shot
         public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DRIVER_INFO_3
+    {
+        public uint cVersion;
+        public string pName, pEnvironment, pDriverPath, pDataFile, pConfigFile, pHelpFile, pDependentFiles, pMonitorName, pDefaultDataType;
+    }
+
     private delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool AddPrinterDriverEx(string server, uint level, ref DRIVER_INFO_3 info, uint flags);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetPrinterDriverDirectory(string server, string environment, uint level, StringBuilder directory, int size, out int needed);
 
     [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -248,6 +260,32 @@ public static class Shot
         return SendMessage(bar, 0x0408, IntPtr.Zero, IntPtr.Zero).ToInt32(); // PBM_GETPOS
     }
 
+    // ------------------------------------------------------------------ printer driver
+
+    /// <summary>Where AddPrinterDriverEx takes the driver files from (spool\drivers\x64).</summary>
+    public static string DriverDirectory()
+    {
+        var sb = new StringBuilder(520);
+        int needed;
+        GetPrinterDriverDirectory(null, null, 1, sb, sb.Capacity * 2, out needed);
+        return sb.ToString();
+    }
+
+    /// <summary>Installs a (non-package) version 3 driver whose files are already in DriverDirectory(). Returns 0 or the Win32 error.</summary>
+    public static int AddDriver(string name, string driver, string data, string config, string help, string[] dependent)
+    {
+        var info = new DRIVER_INFO_3();
+        info.cVersion = 3;
+        info.pName = name;
+        info.pDriverPath = driver;
+        info.pDataFile = data;
+        info.pConfigFile = config;
+        info.pHelpFile = string.IsNullOrEmpty(help) ? null : help;
+        info.pDependentFiles = dependent != null && dependent.Length > 0 ? string.Join("\0", dependent) + "\0" : null;
+        info.pDefaultDataType = "RAW";
+        return AddPrinterDriverEx(null, 3, ref info, 0x8) ? 0 : Marshal.GetLastWin32Error(); // APD_COPY_NEW_FILES
+    }
+
     // ------------------------------------------------------------------ input
 
     public static void Keys(byte modifier, byte key)
@@ -260,6 +298,20 @@ public static class Shot
     }
 
     public static void MouseTo(int x, int y) { SetCursorPos(x, y); }
+
+    /// <summary>Shift + right click: Windows 11 opens the classic context menu directly.</summary>
+    public static void ShiftRightClick(int x, int y)
+    {
+        SetCursorPos(x, y);
+        Thread.Sleep(100);
+        keybd_event(0x10, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(60);
+        mouse_event(0x0008, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(40);
+        mouse_event(0x0010, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(60);
+        keybd_event(0x10, 0, 2, UIntPtr.Zero);
+    }
 
     public static void LeftClick(int x, int y)
     {

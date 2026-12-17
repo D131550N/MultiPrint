@@ -1,10 +1,10 @@
 ﻿# Takes the README screenshots on a real Windows desktop (used by .github/workflows/screenshots.yml).
 #
-# Windows PowerShell 5.1:
+# Windows PowerShell 5.1, as administrator:
 #   tools\screenshots\capture.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Pdfs C:\Documentos\Manuais -Output capturas
 #
-# It changes the machine it runs on (display resolution, a printer that discards its jobs, the
-# MultiPrint settings of the current user): meant for disposable build servers.
+# It changes the machine it runs on (display resolution, regional format, a demo printer that discards
+# its jobs, the MultiPrint settings of the current user): meant for disposable build servers.
 param(
     [Parameter(Mandatory = $true)][string]$App,
     [Parameter(Mandatory = $true)][string]$Pdfs,
@@ -30,15 +30,13 @@ function Wait-For([scriptblock]$Condition, [int]$Seconds, [string]$What) {
     throw "Tempo esgotado esperando: $What"
 }
 
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Shot.cs')))
 [Shot]::Init()
 
 function Save-Window([IntPtr]$Window, [string]$Name) {
-    $path = Join-Path $Output "$Name.png"
     $bounds = [Shot]::Bounds($Window)
-    [Shot]::CaptureScreen($bounds, $path)
+    [Shot]::CaptureScreen($bounds, (Join-Path $Output "$Name.png"))
     Log "Captura: $Name.png ($($bounds.Width)x$($bounds.Height))"
 }
 
@@ -47,9 +45,18 @@ function Save-Screen([string]$Name) {
     [Shot]::CaptureScreen((New-Object Drawing.Rectangle 0, 0, $size.Width, $size.Height), (Join-Path $Output "$Name.png"))
 }
 
+function Find-Element($Root, $Property, $Value) {
+    $condition = New-Object Windows.Automation.PropertyCondition $Property, $Value
+    return $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+}
+
+function Center($Element) {
+    $r = $Element.Current.BoundingRectangle
+    return New-Object Drawing.Point ([int]($r.X + $r.Width / 2)), ([int]($r.Y + $r.Height / 2))
+}
+
 # ---------------------------------------------------------------- screen
 Log "Sessão: $([Diagnostics.Process]::GetCurrentProcess().SessionId); tela: $([Shot]::ScreenSize())"
-Log "Resoluções: $([Shot]::DisplayModes())"
 foreach ($mode in @(@(1920, 1080), @(1680, 1050), @(1600, 900), @(1440, 900), @(1366, 768))) {
     $size = [Shot]::ScreenSize()
     if ($size.Width -ge $mode[0] -and $size.Height -ge $mode[1]) { break }
@@ -60,10 +67,12 @@ foreach ($mode in @(@(1920, 1080), @(1680, 1050), @(1600, 900), @(1440, 900), @(
 $screen = [Shot]::ScreenSize()
 Log "Tela agora: $screen"
 
-# Brazilian number format in the file list ("1,4 MB").
+# Brazilian number and date format ("1,4 MB", "17/12/2026").
 try { Set-Culture pt-BR; Log 'Formato regional: pt-BR' } catch { Log "Set-Culture falhou: $($_.Exception.Message)" }
 
-# ---------------------------------------------------------------- printer that discards its jobs
+# ---------------------------------------------------------------- demo printer
+# A PostScript driver built from impressora-demo.ppd (color, two-sided, three trays) on top of the
+# PostScript core files that come with Windows. Its jobs go to the NUL: port and are discarded.
 $port = 'NUL:'
 try {
     if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port }
@@ -72,38 +81,45 @@ try {
     Log "Porta NUL: indisponível ($($_.Exception.Message)); usando $port"
     if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port }
 }
-Log "Drivers: $((Get-PrinterDriver | ForEach-Object Name) -join ' | ')"
-$chosen = $null
-$fallback = $null
-foreach ($driver in 'Microsoft PS Class Driver', 'Microsoft PCL6 Class Driver', 'MS Publisher Color Printer', 'Microsoft Print To PDF') {
-    $test = 'Teste MultiPrint'
-    try {
-        if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver }
-        Add-Printer -Name $test -DriverName $driver -PortName $port
-        $settings = New-Object Drawing.Printing.PrinterSettings
-        $settings.PrinterName = $test
-        Log ("Driver {0}: frente e verso={1}, cor={2}, papéis={3}" -f $driver, $settings.CanDuplex, $settings.SupportsColor, $settings.PaperSizes.Count)
-        if (-not $fallback) { $fallback = $driver }
-        if (-not $chosen -and $settings.CanDuplex -and $settings.SupportsColor) { $chosen = $driver }
-    } catch {
-        Log "Driver ${driver}: indisponível ($($_.Exception.Message))"
-    } finally {
-        Remove-Printer -Name $test -ErrorAction SilentlyContinue
+
+$driverName = $null
+try {
+    $base = 'MS Publisher Color Printer'
+    if (-not (Get-PrinterDriver -Name $base -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $base }
+    $core = Get-PrinterDriver -Name $base
+    $dependent = @($core.DependentFiles | Where-Object { $_ })
+    Log "Arquivos do PostScript: $($core.DriverPath) | $($core.ConfigFile) | $($core.HelpFile) | $($dependent -join ', ')"
+    $driverDir = [Shot]::DriverDirectory()
+    foreach ($file in @($core.DriverPath, $core.ConfigFile, $core.HelpFile) + $dependent) {
+        if ($file) { Copy-Item -LiteralPath $file -Destination $driverDir -Force }
     }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'impressora-demo.ppd') -Destination (Join-Path $driverDir 'MPDEMO.PPD') -Force
+    $leaf = { param($path) if ($path) { Split-Path $path -Leaf } else { $null } }
+    $code = [Shot]::AddDriver('Impressora Laser PS', (& $leaf $core.DriverPath), 'MPDEMO.PPD', (& $leaf $core.ConfigFile),
+        (& $leaf $core.HelpFile), [string[]]@($dependent | ForEach-Object { Split-Path $_ -Leaf }))
+    if ($code -ne 0) { throw "AddPrinterDriverEx: erro $code" }
+    $driverName = 'Impressora Laser PS'
+} catch {
+    Log "Driver de demonstração: $($_.Exception.Message)"
 }
-if (-not $chosen) { $chosen = $fallback }
-if (-not $chosen) { throw 'Nenhum driver de impressora disponível.' }
-Add-Printer -Name $PrinterName -DriverName $chosen -PortName $port
+if (-not $driverName) {
+    $driverName = 'Microsoft PS Class Driver'
+    if (-not (Get-PrinterDriver -Name $driverName -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driverName }
+}
+Add-Printer -Name $PrinterName -DriverName $driverName -PortName $port
 foreach ($option in @(@{ PaperSize = 'A4' }, @{ DuplexingMode = 'TwoSidedLongEdge' }, @{ Color = $true })) {
     try { Set-PrintConfiguration -PrinterName $PrinterName @option } catch { Log "Set-PrintConfiguration $($option.Keys): $($_.Exception.Message)" }
 }
 New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Windows' -Name LegacyDefaultPrinterMode -Value 1 -PropertyType DWord -Force | Out-Null
 (New-Object -ComObject WScript.Network).SetDefaultPrinter($PrinterName)
-Log "Impressora: $PrinterName ($chosen) | $((Get-Printer | ForEach-Object Name) -join ' | ')"
+$check = New-Object Drawing.Printing.PrinterSettings
+$check.PrinterName = $PrinterName
+Log ("Impressora: {0} ({1}): frente e verso={2}, cor={3}, papéis={4}, bandejas={5}" -f $PrinterName, $driverName, $check.CanDuplex,
+    $check.SupportsColor, $check.PaperSizes.Count, (($check.PaperSources | ForEach-Object SourceName) -join ' / '))
 
 # ---------------------------------------------------------------- MultiPrint settings
-$width = 1120
-$height = 720
+$width = 1240
+$height = 760
 $work = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $x = $work.Left + [Math]::Max(0, [int](($work.Width - $width) / 2))
 $y = $work.Top + [Math]::Max(0, [int](($work.Height - $height) / 2))
@@ -128,16 +144,13 @@ Log 'Menu de contexto registrado.'
 # ---------------------------------------------------------------- 1. empty window
 $process = Start-Process -FilePath $App -PassThru
 $window = Wait-For { $process.Refresh(); if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $process.MainWindowHandle } } 60 'janela do MultiPrint'
-Log "Janela: $([Shot]::Bounds($window)) primeiro plano=$([Shot]::IsForeground($window))"
 Wait-For { [Shot]::Children($window) | Where-Object { [Shot]::Text($_) -match '^(Colorida|Preto e branco), ' } } 30 'impressora carregada' | Out-Null
 Start-Sleep -Seconds 1
 [Shot]::Activate($window)
 [Shot]::MouseTo(4, 4)
 Start-Sleep -Milliseconds 800
 Log "Controles:`n$([Shot]::Describe($window))"
-Save-Screen 'debug-tela-1'
 Save-Window $window 'janela-vazia'
-[Shot]::CaptureWindow($window, (Join-Path $Output 'debug-printwindow.png')) | Out-Null
 
 # ---------------------------------------------------------------- 2. files in the list
 $files = Get-ChildItem -Path $Pdfs -Filter *.pdf | Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
@@ -151,16 +164,15 @@ Start-Sleep -Milliseconds 800
 Save-Window $window 'janela-com-arquivos'
 
 # ---------------------------------------------------------------- 3. printing
-$printButton = [Shot]::FindChild($window, 'Imprimir')
-$bar = [Shot]::FindChildByClass($window, 'msctls_progress32')
-Log "Botão Imprimir: $printButton; barra: $bar"
-[Shot]::Click($printButton)
+# The progress bar and the "Cancelar" button get a window handle only when they are first shown.
+[Shot]::Click([Shot]::FindChild($window, 'Imprimir'))
 $captured = $false
-$deadline = (Get-Date).AddSeconds(120)
+$bar = [IntPtr]::Zero
+$deadline = (Get-Date).AddSeconds(180)
 while ((Get-Date) -lt $deadline) {
-    $position = [Shot]::ProgressPosition($bar)
-    if ([Shot]::Visible($bar) -and $position -ge 520) {
-        Start-Sleep -Milliseconds 300
+    if ($bar -eq [IntPtr]::Zero) { $bar = [Shot]::FindChildByClass($window, 'msctls_progress32') }
+    if ($bar -ne [IntPtr]::Zero -and [Shot]::Visible($bar) -and [Shot]::ProgressPosition($bar) -ge 520) {
+        Start-Sleep -Milliseconds 400
         Save-Window $window 'imprimindo'
         $captured = $true
         break
@@ -168,11 +180,11 @@ while ((Get-Date) -lt $deadline) {
     if ([Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::ClassOf($_) -eq '#32770' }) { break }
     Start-Sleep -Milliseconds 50
 }
-Log "Progresso na captura: $([Shot]::ProgressPosition($bar)) (capturado=$captured)"
+Log "Progresso na captura: $(if ($bar -ne [IntPtr]::Zero) { [Shot]::ProgressPosition($bar) }) (capturado=$captured)"
 if (-not $captured) { Save-Screen 'debug-impressao' }
 
 # The end of the job shows "Pronto! ... enviados para a impressora".
-$message = Wait-For { [Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::ClassOf($_) -eq '#32770' } | Select-Object -First 1 } 300 'mensagem de conclusão'
+$message = Wait-For { [Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::ClassOf($_) -eq '#32770' } | Select-Object -First 1 } 600 'mensagem de conclusão'
 Log "Mensagem: $(([Shot]::Children($message) | ForEach-Object { [Shot]::Text($_) }) -join ' | ')"
 [Shot]::MouseTo(4, 4)
 Start-Sleep -Seconds 1
@@ -187,7 +199,7 @@ try {
     Start-Process explorer.exe -ArgumentList "`"$Pdfs`""
     $folderName = Split-Path $Pdfs -Leaf
     $explorer = Wait-For { [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1 } 30 'Explorador de Arquivos'
-    [Shot]::Move($explorer, [int](($screen.Width - 1000) / 2), [int](($screen.Height - 700) / 2), 1000, 700)
+    [Shot]::Move($explorer, [int](($screen.Width - 1040) / 2), [int](($screen.Height - 720) / 2), 1040, 720)
     Start-Sleep -Seconds 2
     $shell = New-Object -ComObject Shell.Application
     $view = $null
@@ -203,21 +215,28 @@ try {
             $first = $false
         }
         Log "Itens selecionados: $($view.SelectedItems().Count)"
-    } else {
-        Log 'Janela do Explorador não encontrada via Shell.Application.'
     }
     [Shot]::Activate($explorer)
     Start-Sleep -Seconds 1
-    if (-not $view) { [Shot]::Keys(0x11, 0x41) }  # Ctrl+A
-    Start-Sleep -Milliseconds 500
-    [Shot]::Keys(0x10, 0x79)  # Shift+F10: the classic context menu
-    $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto'
+
+    $root = [Windows.Automation.AutomationElement]::FromHandle($explorer)
+    $row = Wait-For { Find-Element $root ([Windows.Automation.AutomationElement]::ControlTypeProperty) ([Windows.Automation.ControlType]::ListItem) } 15 'arquivo na lista do Explorador'
+    $r = $row.Current.BoundingRectangle
+    Log "Primeiro arquivo: $($row.Current.Name) em $r"
+    [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(90, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
+    $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
     Start-Sleep -Milliseconds 800
-    $a = [Shot]::Bounds($explorer)
-    $m = [Shot]::Bounds($menu)
-    $area = [Drawing.Rectangle]::Union($a, $m)
+    $entry = Find-Element ([Windows.Automation.AutomationElement]::FromHandle($menu)) ([Windows.Automation.AutomationElement]::NameProperty) 'Imprimir com MultiPrint'
+    if ($entry) {
+        $point = Center $entry
+        [Shot]::MouseTo($point.X, $point.Y)
+        Start-Sleep -Milliseconds 700
+    } else {
+        Log 'Item "Imprimir com MultiPrint" não encontrado no menu.'
+    }
+    $area = [Drawing.Rectangle]::Union([Shot]::Bounds($explorer), [Shot]::Bounds($menu))
     [Shot]::CaptureScreen($area, (Join-Path $Output 'menu-de-contexto.png'))
-    Log "Captura: menu-de-contexto.png (Explorador $a, menu $m)"
+    Log "Captura: menu-de-contexto.png ($area)"
     Save-Screen 'debug-tela-explorer'
     [Shot]::Keys(0, 0x1B)  # Esc
 } catch {
