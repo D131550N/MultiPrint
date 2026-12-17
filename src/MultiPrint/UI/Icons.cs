@@ -267,12 +267,18 @@ namespace MultiPrint.UI
 
         public static Bitmap Printer(int size, Color body)
         {
+            return Printer(size, body, body);
+        }
+
+        /// <summary>A printer; <paramref name="paper"/> outlines the sheets (useful when the body is white).</summary>
+        public static Bitmap Printer(int size, Color body, Color paper)
+        {
             return Draw(size, (g, s) =>
             {
-                using (var paper = new SolidBrush(Color.White))
-                using (var outline = new Pen(body, Math.Max(1f, 1.1f * s)))
+                using (var sheet = new SolidBrush(Color.White))
+                using (var outline = new Pen(paper, Math.Max(1f, 1.1f * s)))
                 {
-                    g.FillRectangle(paper, 4f * s, 1f * s, 8f * s, 5f * s);
+                    g.FillRectangle(sheet, 4f * s, 1f * s, 8f * s, 5f * s);
                     g.DrawRectangle(outline, 4f * s, 1f * s, 8f * s, 5f * s);
                 }
 
@@ -280,11 +286,12 @@ namespace MultiPrint.UI
                 using (var chassis = RoundRect(0.8f * s, 5f * s, 14.4f * s, 6.8f * s, 1.4f * s))
                     g.FillPath(brush, chassis);
 
-                using (var paper = new SolidBrush(Color.White))
-                using (var outline = new Pen(body, Math.Max(1f, 1.1f * s)))
+                using (var sheet = new SolidBrush(Color.White))
+                using (var outline = new Pen(paper, Math.Max(1f, 1.1f * s)))
                 {
-                    g.FillRectangle(paper, 4f * s, 9.5f * s, 8f * s, 5.5f * s);
+                    g.FillRectangle(sheet, 4f * s, 9.5f * s, 8f * s, 5.5f * s);
                     g.DrawRectangle(outline, 4f * s, 9.5f * s, 8f * s, 5.5f * s);
+                    g.DrawLine(outline, 5.6f * s, 12f * s, 10.4f * s, 12f * s);
                 }
 
                 using (var led = new SolidBrush(Color.FromArgb(120, 220, 120)))
@@ -298,15 +305,103 @@ namespace MultiPrint.UI
             return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, true));
         }
 
-        /// <summary>Large illustration for the empty drop area.</summary>
+        /// <summary>Large illustration for the empty drop area: a fan of PDF pages and a "drop here" badge.</summary>
         public static Bitmap DropIllustration(int size)
         {
-            return Draw(size, (g, s) =>
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
             {
-                Document(g, s, 1.2f * s, 2.4f * s, 8.5f * s, 11f * s, true);
-                Document(g, s, 4.2f * s, 1.4f * s, 8.5f * s, 11f * s, true);
-                Document(g, s, 7.2f * s, 0.4f * s, 8.5f * s, 11f * s, true);
-            });
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float u = size / 100f;
+                Sheet(g, u, 39f, 47f, -12f, false);
+                Sheet(g, u, 59f, 45f, 9f, false);
+                Sheet(g, u, 48f, 44f, 0f, true);
+
+                // Blue badge with an arrow pointing down, over the corner of the front page.
+                float cx = 73f * u, cy = 74f * u, r = 15f * u, ring = 2.5f * u;
+                using (var white = new SolidBrush(Color.White))
+                    g.FillEllipse(white, cx - r - ring, cy - r - ring, (r + ring) * 2, (r + ring) * 2);
+                using (var brush = new SolidBrush(Blue))
+                    g.FillEllipse(brush, cx - r, cy - r, r * 2, r * 2);
+                using (var pen = new Pen(Color.White, 3.4f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    g.DrawLine(pen, cx, cy - 7.5f * u, cx, cy + 6.5f * u);
+                    g.DrawLines(pen, new[] { new PointF(cx - 6f * u, cy + 0.5f * u), new PointF(cx, cy + 6.8f * u), new PointF(cx + 6f * u, cy + 0.5f * u) });
+                }
+            }
+
+            return bmp;
+        }
+
+        private static void Sheet(Graphics g, float u, float cx, float cy, float angle, bool front)
+        {
+            GraphicsState state = g.Save();
+            try
+            {
+                g.TranslateTransform(cx * u, cy * u);
+                g.RotateTransform(angle);
+                float w = 44f * u, h = 58f * u, fold = 12f * u;
+                float x = -w / 2, y = -h / 2;
+                Color line = Color.FromArgb(150, 160, 176);
+                float width = Math.Max(1f, 1.5f * u);
+
+                using (GraphicsPath shadow = PagePath(x + 1.2f * u, y + 2.4f * u, w, h, fold))
+                using (var brush = new SolidBrush(Color.FromArgb(28, 20, 40, 90)))
+                    g.FillPath(brush, shadow);
+
+                using (GraphicsPath page = PagePath(x, y, w, h, fold))
+                using (var fill = new SolidBrush(front ? Color.White : Color.FromArgb(234, 240, 250)))
+                using (var pen = new Pen(line, width) { LineJoin = LineJoin.Round })
+                {
+                    g.FillPath(fill, page);
+                    g.DrawPath(pen, page);
+                }
+
+                using (var corner = new GraphicsPath())
+                using (var fill = new SolidBrush(Color.FromArgb(214, 222, 234)))
+                using (var pen = new Pen(line, width) { LineJoin = LineJoin.Round })
+                {
+                    corner.AddPolygon(new[] { new PointF(x + w - fold, y), new PointF(x + w - fold, y + fold), new PointF(x + w, y + fold) });
+                    g.FillPath(fill, corner);
+                    g.DrawPath(pen, corner);
+                }
+
+                if (!front)
+                    return;
+
+                var label = new RectangleF(x + 6f * u, y + 17f * u, w - 12f * u, 14f * u);
+                using (GraphicsPath tag = RoundRect(label.X, label.Y, label.Width, label.Height, 2.5f * u))
+                using (var red = new SolidBrush(PdfRed))
+                    g.FillPath(red, tag);
+                using (var text = new GraphicsPath())
+                using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                using (var white = new SolidBrush(Color.White))
+                {
+                    text.AddString("PDF", Ui.BaseFont.FontFamily, (int)FontStyle.Bold, 10.5f * u, label, format);
+                    g.FillPath(white, text);
+                }
+
+                using (var pen = new Pen(Color.FromArgb(200, 207, 218), 2.4f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    g.DrawLine(pen, x + 7f * u, y + 39f * u, x + w - 7f * u, y + 39f * u);
+                    g.DrawLine(pen, x + 7f * u, y + 45f * u, x + w - 7f * u, y + 45f * u);
+                    g.DrawLine(pen, x + 7f * u, y + 51f * u, x + w - 16f * u, y + 51f * u);
+                }
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
+        private static GraphicsPath PagePath(float x, float y, float w, float h, float fold)
+        {
+            var path = new GraphicsPath();
+            path.AddLines(new[] { new PointF(x, y), new PointF(x + w - fold, y), new PointF(x + w, y + fold), new PointF(x + w, y + h), new PointF(x, y + h) });
+            path.CloseFigure();
+            return path;
         }
     }
 }

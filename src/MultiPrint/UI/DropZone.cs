@@ -89,7 +89,8 @@ namespace MultiPrint.UI
             if (area.Width < 50 || area.Height < 50)
                 return;
 
-            bool active = _highlight || _hover || Focused;
+            // The keyboard focus shows only after the keyboard is used (Windows convention), not right after opening.
+            bool active = _highlight || _hover || (Focused && ShowFocusCues);
             Color border = active ? Ui.Accent : Ui.Border;
             Color fill = Ui.HighContrast ? SystemColors.Window : (_highlight ? Color.FromArgb(232, 240, 253) : (_hover ? Color.FromArgb(246, 249, 255) : Color.FromArgb(250, 251, 252)));
 
@@ -101,7 +102,7 @@ namespace MultiPrint.UI
                     g.DrawPath(pen, path);
             }
 
-            int iconSize = Ui.S(72);
+            int iconSize = Ui.S(92);
             if (_illustration == null || _illustration.Width != iconSize)
             {
                 if (_illustration != null)

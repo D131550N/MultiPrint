@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace MultiPrint.UI
@@ -133,6 +134,136 @@ namespace MultiPrint.UI
         public BufferedPanel()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        }
+    }
+
+    /// <summary>
+    /// The main action button: accent color with rounded corners, darker on hover and press, and a clearly
+    /// "off" look while disabled (a disabled flat button would keep the blue background with gray text).
+    /// </summary>
+    internal sealed class AccentButton : Button
+    {
+        private bool _hover;
+        private bool _pressed;
+
+        public AccentButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        /// <summary>Drawn before the text while the button is enabled.</summary>
+        public Image EnabledImage { get; set; }
+
+        /// <summary>Drawn before the text while the button is disabled.</summary>
+        public Image DisabledImage { get; set; }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = false;
+            _pressed = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _pressed = true;
+                Invalidate();
+            }
+
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _pressed = false;
+            Invalidate();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            _hover = _hover && Enabled;
+            _pressed = false;
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnGotFocus(e);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnLostFocus(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackgroundColor());
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color fill = !Enabled ? Color.FromArgb(228, 231, 236)
+                : _pressed ? Color.FromArgb(16, 60, 140)
+                : _hover ? Ui.AccentDark
+                : Ui.Accent;
+            Color text = Enabled ? Color.White : Color.FromArgb(128, 135, 146);
+
+            var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+            int radius = Ui.S(6);
+            using (var path = new GraphicsPath())
+            {
+                int d = radius * 2;
+                path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+                path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+                path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+                path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                using (var brush = new SolidBrush(fill))
+                    g.FillPath(brush, path);
+            }
+
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+            Image image = Enabled ? EnabledImage : DisabledImage;
+            Size textSize = TextRenderer.MeasureText(g, Text, Font, Size, flags);
+            int gap = image != null ? Ui.S(8) : 0;
+            int imageWidth = image != null ? image.Width : 0;
+            int x = (Width - (imageWidth + gap + textSize.Width)) / 2;
+            if (image != null)
+                g.DrawImage(image, x, (Height - image.Height) / 2, image.Width, image.Height);
+            var textBounds = new Rectangle(x + imageWidth + gap, 0, textSize.Width + 1, Height);
+            TextRenderer.DrawText(g, Text, Font, textBounds, text, fill, flags);
+
+            if (Focused && ShowFocusCues && Enabled)
+            {
+                Rectangle focus = ClientRectangle;
+                focus.Inflate(-Ui.S(4), -Ui.S(4));
+                ControlPaint.DrawFocusRectangle(g, focus, text, fill);
+            }
+        }
+
+        private Color BackgroundColor()
+        {
+            for (Control c = Parent; c != null; c = c.Parent)
+            {
+                if (c.BackColor.A == 255)
+                    return c.BackColor;
+            }
+
+            return SystemColors.Control;
         }
     }
 

@@ -78,6 +78,7 @@ namespace MultiPrint.UI
         private ProgressBar _progress;
         private Button _printButton, _cancelButton;
         private ToolTip _toolTip;
+        private bool _fillingColumn;
 
         public MainForm(AppSettings settings, IList<string> initialPaths)
         {
@@ -223,6 +224,13 @@ namespace MultiPrint.UI
             _list.Columns.Add("Situação", widths != null ? widths[4] : Ui.S(220));
             _list.Columns.Add("Pasta", widths != null ? widths[5] : Ui.S(300));
 
+            _list.HandleCreated += (s, e) => NativeMethods.UseExplorerStyle(_list.Handle);
+            _list.Resize += (s, e) => FillLastColumn();
+            _list.ColumnWidthChanged += (s, e) =>
+            {
+                if (e.ColumnIndex < _list.Columns.Count - 1)
+                    FillLastColumn();
+            };
             _list.RetrieveVirtualItem += OnRetrieveVirtualItem;
             _list.DragEnter += OnDragEnter;
             _list.DragDrop += OnDragDrop;
@@ -493,30 +501,28 @@ namespace MultiPrint.UI
             };
             _cancelButton.Click += (s, e) => CancelPrinting();
 
-            _printButton = new Button
+            if (Ui.HighContrast)
             {
-                Text = "Imprimir",
-                Size = Ui.S(150, 40),
-                Anchor = AnchorStyles.Right,
-                Font = new Font(Ui.BaseFont.FontFamily, Ui.BaseFont.SizeInPoints + 2f, FontStyle.Bold),
-                Image = Icons.Printer(Ui.S(20), Color.White),
-                TextImageRelation = TextImageRelation.ImageBeforeText,
-                Margin = Padding.Empty,
-            };
-            if (!Ui.HighContrast)
-            {
-                _printButton.FlatStyle = FlatStyle.Flat;
-                _printButton.BackColor = Ui.Accent;
-                _printButton.ForeColor = Color.White;
-                _printButton.FlatAppearance.BorderColor = Ui.AccentDark;
-                _printButton.FlatAppearance.MouseOverBackColor = Ui.AccentDark;
-                _printButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(16, 60, 140);
+                _printButton = new Button
+                {
+                    Image = Icons.Printer(Ui.S(20), SystemColors.ControlText),
+                    TextImageRelation = TextImageRelation.ImageBeforeText,
+                };
             }
             else
             {
-                _printButton.Image = Icons.Printer(Ui.S(20), SystemColors.ControlText);
+                _printButton = new AccentButton
+                {
+                    EnabledImage = Icons.Printer(Ui.S(20), Color.White, Ui.Accent),
+                    DisabledImage = Icons.Printer(Ui.S(20), Color.FromArgb(160, 167, 178)),
+                };
             }
 
+            _printButton.Text = "Imprimir";
+            _printButton.Size = Ui.S(150, 40);
+            _printButton.Anchor = AnchorStyles.Right;
+            _printButton.Font = new Font(Ui.BaseFont.FontFamily, Ui.BaseFont.SizeInPoints + 2f, FontStyle.Bold);
+            _printButton.Margin = Padding.Empty;
             _printButton.Click += (s, e) => StartPrinting();
             _toolTip.SetToolTip(_printButton, "Imprimir todos os arquivos da lista (Ctrl+P)");
 
@@ -552,6 +558,10 @@ namespace MultiPrint.UI
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            if (_dropZone.Visible)
+                _dropZone.Focus();
+            else
+                _list.Focus();
             BringToFrontSafely();
         }
 
@@ -1146,8 +1156,45 @@ namespace MultiPrint.UI
         private void UpdateEmptyState()
         {
             bool empty = _items.Count == 0;
+            if (_dropZone.Visible == empty && _list.Visible == !empty)
+                return;
+
+            // The list and the drop area take each other's place: the keyboard focus goes along, instead of
+            // jumping to the first field of the settings panel (a blinking cursor in "Quantidade").
+            bool moveFocus = ActiveControl == null || (empty ? _list.Focused : _dropZone.Focused);
             _dropZone.Visible = empty;
             _list.Visible = !empty;
+            if (!empty)
+                FillLastColumn();
+            if (moveFocus && IsHandleCreated)
+            {
+                if (empty)
+                    _dropZone.Focus();
+                else
+                    _list.Focus();
+            }
+        }
+
+        /// <summary>The last column ("Pasta") takes the free width, so the list needs no horizontal scroll bar.</summary>
+        private void FillLastColumn()
+        {
+            if (_fillingColumn || _list.Columns.Count == 0 || !_list.IsHandleCreated)
+                return;
+            _fillingColumn = true;
+            try
+            {
+                int others = 0;
+                for (int i = 0; i < _list.Columns.Count - 1; i++)
+                    others += _list.Columns[i].Width;
+                ColumnHeader last = _list.Columns[_list.Columns.Count - 1];
+                int width = Math.Max(Ui.S(120), _list.ClientSize.Width - others);
+                if (last.Width != width)
+                    last.Width = width;
+            }
+            finally
+            {
+                _fillingColumn = false;
+            }
         }
 
         private void OnRetrieveVirtualItem(object sender, RetrieveVirtualItemEventArgs e)
