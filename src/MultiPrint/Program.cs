@@ -107,9 +107,11 @@ namespace MultiPrint
                     Log.Info("A outra janela do MultiPrint não respondeu; abrindo uma nova.");
                 }
 
-                var form = new MainForm(settings, paths);
-                ComServer.FilesReceived += files => form.ReceiveShellPaths(files);
+                // Explorer waits for the class object before it hands the files over: register it first,
+                // the files that arrive while the window is being built wait in ComServer.
                 ComServer.Register();
+                var form = new MainForm(settings, paths);
+                ComServer.SetReceiver(form.ReceiveShellPaths);
 
                 if (instance.IsPrimary)
                 {

@@ -57,11 +57,25 @@ namespace MultiPrint.Shell
 
         private static uint _cookie;
         private static DropTargetFactory _factory;
-
-        /// <summary>Raised on the UI thread (the STA that registered the class object) with the dropped paths.</summary>
-        public static event Action<string[]> FilesReceived;
+        private static Action<string[]> _receiver;
+        private static readonly List<string[]> Waiting = new List<string[]>();
 
         public static bool IsRegistered { get { return _cookie != 0; } }
+
+        /// <summary>
+        /// Who gets the dropped paths, on the UI thread (the STA that registered the class object). Files that
+        /// arrived before (the server is registered before the window exists) are handed over at once.
+        /// </summary>
+        public static void SetReceiver(Action<string[]> receiver)
+        {
+            _receiver = receiver;
+            if (receiver == null || Waiting.Count == 0)
+                return;
+            string[][] waiting = Waiting.ToArray();
+            Waiting.Clear();
+            foreach (string[] files in waiting)
+                receiver(files);
+        }
 
         public static void Register()
         {
@@ -114,9 +128,13 @@ namespace MultiPrint.Shell
 
         internal static void RaiseFilesReceived(string[] files)
         {
-            Action<string[]> handler = FilesReceived;
-            if (handler != null && files != null && files.Length > 0)
-                handler(files);
+            if (files == null || files.Length == 0)
+                return;
+            Action<string[]> receiver = _receiver;
+            if (receiver != null)
+                receiver(files);
+            else
+                Waiting.Add(files);
         }
 
         /// <summary>"0x80004005 Unspecified error": HRESULT and message of a COM failure, for the log.</summary>

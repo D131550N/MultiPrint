@@ -45,9 +45,18 @@ jobs:
           python tests/make-test-pdfs.py 'C:\Teste\Arquivos'
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # Which ways of serving the drop target Windows activates, and what DCOM logged.
+      - name: Experimento COM
+        shell: powershell
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          ./tools/tests/com-experimento.ps1 -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe `
+            -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' -Output "$env:RUNNER_TEMP\experimento"
+
       - name: Testar o menu do botão direito
         shell: powershell
-        timeout-minutes: 15
+        timeout-minutes: 12
         run: |
           ./tools/tests/menu-de-contexto.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' `
             -Output "$env:RUNNER_TEMP\menu" -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe

@@ -87,11 +87,11 @@ function Test-Case([string]$Name, [int]$Expected, [scriptblock]$Invoke, [switch]
         & $Invoke
         $process = Wait-For {
             Get-Process MultiPrint -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
-        } 60 'janela do MultiPrint'
+        } 40 'janela do MultiPrint'
         $window = $process.MainWindowHandle
         Log "Janela do processo $($process.Id) (antes: $($before -join ', '))"
         try {
-            $summary = Wait-For { $s = Get-Summary $window; if ($s -and $s -match "^$Expected arquivos?\b" -and $s -notmatch 'contando') { $s } } 45 "$Expected arquivo(s) na lista"
+            $summary = Wait-For { $s = Get-Summary $window; if ($s -and $s -match "^$Expected arquivos?\b" -and $s -notmatch 'contando') { $s } } 30 "$Expected arquivo(s) na lista"
             $ok = $true
             $detail = $summary
         } catch {
@@ -145,15 +145,18 @@ $folder = $shell.Namespace($Files)
 if ($SmokeTest) {
     $SmokeTest = (Resolve-Path $SmokeTest).Path
     Test-Case 'com-direto' 3 {
-        $ErrorActionPreference = 'Continue'
-        $out = & $SmokeTest --com-drop ($pdfs | ForEach-Object FullName) 2>&1 | Out-String
-        Log "Teste COM: $($out.Trim())"
+        Start-Process -FilePath $SmokeTest -ArgumentList (@('--com-client-multiprint', '100') + ($pdfs | ForEach-Object { '"' + $_.FullName + '"' })) | Out-Null
     }
 }
 
 # ---------------------------------------------------------------- 1. shell verb, one file (shell32 in this process)
+# In another PowerShell, so that this script goes on even if the shell waits for MultiPrint.
+function Invoke-Shell([string]$Command) {
+    Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-Command', ("`$s = New-Object -ComObject Shell.Application; `$f = `$s.Namespace('$Files'); " + $Command) | Out-Null
+}
+
 Test-Case 'verbo-um-arquivo' 1 {
-    $folder.ParseName($pdfs[0].Name).InvokeVerb('MultiPrint')
+    Invoke-Shell "`$f.ParseName('$($pdfs[0].Name)').InvokeVerb('MultiPrint'); Start-Sleep -Seconds 100"
 }
 
 # ---------------------------------------------------------------- 2. Explorer window: select three files, right click, click the item
@@ -213,10 +216,8 @@ Stop-MultiPrint
 
 # ---------------------------------------------------------------- 4. shell verb on three files at once (FolderItems.InvokeVerbEx)
 Test-Case 'verbo-tres-arquivos' 3 {
-    $items = $folder.Items()
-    $items.Filter(0x40, (($pdfs | ForEach-Object Name) -join ';'))  # SHCONTF_NONFOLDERS
-    Log "Itens filtrados: $($items.Count)"
-    $items.InvokeVerbEx('MultiPrint')
+    # SHCONTF_NONFOLDERS (0x40), only the three PDFs.
+    Invoke-Shell ("`$i = `$f.Items(); `$i.Filter(0x40, '" + (($pdfs | ForEach-Object Name) -join ';') + "'); `$i.InvokeVerbEx('MultiPrint'); Start-Sleep -Seconds 100")
 }
 
 Log ("Resultado:`n" + ($results -join "`n"))
