@@ -127,10 +127,13 @@ Stop-MultiPrint
 Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
 Log 'Menu de contexto registrado.'
 foreach ($key in @("HKCU\Software\Classes\CLSID\$clsid", "HKLM\Software\Classes\CLSID\$clsid",
-        'HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\MultiPrint', 'HKCU\Software\Classes\AppID\' + $clsid)) {
-    $text = (& reg.exe query $key /s 2>&1 | Out-String).Trim()
+        'HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\MultiPrint', "HKCU\Software\Classes\AppID\$clsid")) {
+    $text = (cmd.exe /c "reg query `"$key`" /s 2>&1" | Out-String).Trim()
     Log "reg query $key`n$text"
 }
+$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$uac = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
+Log "Administrador com token completo: $elevated; EnableLUA: $uac"
 
 $pdfs = @(Get-ChildItem -Path $Files -Filter *.pdf -File | Sort-Object Name | Select-Object -First 3)
 if ($pdfs.Count -lt 3) { throw "São necessários 3 PDFs em $Files" }
@@ -142,6 +145,7 @@ $folder = $shell.Namespace($Files)
 if ($SmokeTest) {
     $SmokeTest = (Resolve-Path $SmokeTest).Path
     Test-Case 'com-direto' 3 {
+        $ErrorActionPreference = 'Continue'
         $out = & $SmokeTest --com-drop ($pdfs | ForEach-Object FullName) 2>&1 | Out-String
         Log "Teste COM: $($out.Trim())"
     }
