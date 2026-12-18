@@ -14,6 +14,9 @@ namespace MultiPrint.UI
         private static readonly Color Blue = Color.FromArgb(30, 99, 214);
         private static readonly Color Ink = Color.FromArgb(70, 78, 90);
         private static readonly Color PdfRed = Color.FromArgb(220, 38, 38);
+        private static readonly Color WordBlue = Color.FromArgb(43, 87, 154);
+        private static readonly Color ExcelGreen = Color.FromArgb(33, 115, 70);
+        private static readonly Color PowerPointOrange = Color.FromArgb(200, 75, 30);
         private static readonly Color FolderYellow = Color.FromArgb(244, 190, 66);
         private static readonly Color FolderDark = Color.FromArgb(214, 152, 32);
 
@@ -112,6 +115,12 @@ namespace MultiPrint.UI
 
         private static void Document(Graphics g, float s, float x, float y, float w, float h, bool pdfBand)
         {
+            Document(g, s, x, y, w, h, pdfBand ? PdfRed : Color.Empty, !pdfBand);
+        }
+
+        /// <summary>A page with a folded corner and, optionally, a colored band (the kind of file) or text lines.</summary>
+        private static void Document(Graphics g, float s, float x, float y, float w, float h, Color band, bool lines)
+        {
             float fold = 3.5f * s;
             using (var path = new GraphicsPath())
             {
@@ -129,12 +138,12 @@ namespace MultiPrint.UI
             using (var pen = new Pen(Color.FromArgb(120, 128, 140), Math.Max(1f, 0.9f * s)))
                 g.DrawLines(pen, new[] { new PointF(x + w - fold, y), new PointF(x + w - fold, y + fold), new PointF(x + w, y + fold) });
 
-            if (pdfBand)
+            if (!band.IsEmpty)
             {
-                using (var band = new SolidBrush(PdfRed))
-                    g.FillRectangle(band, x - 1.2f * s, y + h * 0.52f, w * 0.78f, 3.6f * s);
+                using (var brush = new SolidBrush(band))
+                    g.FillRectangle(brush, x - 1.2f * s, y + h * 0.52f, w * 0.78f, 3.6f * s);
             }
-            else
+            else if (lines)
             {
                 using (var pen = new Pen(Color.FromArgb(170, 176, 186), Math.Max(1f, 0.9f * s)))
                 {
@@ -349,6 +358,187 @@ namespace MultiPrint.UI
         public static Bitmap PdfFile(int size)
         {
             return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, true));
+        }
+
+        public static Bitmap WordFile(int size)
+        {
+            return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, WordBlue, false));
+        }
+
+        public static Bitmap ExcelFile(int size)
+        {
+            return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, ExcelGreen, false));
+        }
+
+        public static Bitmap PowerPointFile(int size)
+        {
+            return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, PowerPointOrange, false));
+        }
+
+        public static Bitmap TextFile(int size)
+        {
+            return Draw(size, (g, s) => Document(g, s, 3f * s, 0.8f * s, 10f * s, 14.2f * s, Color.Empty, true));
+        }
+
+        /// <summary>A page with a small landscape picture: sky, sun and hills.</summary>
+        public static Bitmap ImageFile(int size)
+        {
+            return Draw(size, (g, s) =>
+            {
+                float x = 3f * s, y = 0.8f * s, w = 10f * s, h = 14.2f * s;
+                Document(g, s, x, y, w, h, Color.Empty, false);
+                var picture = new RectangleF(x + 1.7f * s, y + 5f * s, w - 3.4f * s, 6.8f * s);
+                using (var sky = new SolidBrush(Color.FromArgb(125, 185, 245)))
+                    g.FillRectangle(sky, picture);
+                using (var sun = new SolidBrush(Color.FromArgb(250, 196, 50)))
+                    g.FillEllipse(sun, picture.Right - 3f * s, picture.Top + 0.8f * s, 2.2f * s, 2.2f * s);
+                using (var hills = new SolidBrush(Color.FromArgb(46, 150, 70)))
+                {
+                    g.FillPolygon(hills, new[]
+                    {
+                        new PointF(picture.Left, picture.Bottom),
+                        new PointF(picture.Left, picture.Bottom - 1.4f * s),
+                        new PointF(picture.Left + picture.Width * 0.35f, picture.Top + picture.Height * 0.38f),
+                        new PointF(picture.Left + picture.Width * 0.62f, picture.Bottom - picture.Height * 0.3f),
+                        new PointF(picture.Left + picture.Width * 0.8f, picture.Bottom - picture.Height * 0.48f),
+                        new PointF(picture.Right, picture.Bottom - picture.Height * 0.25f),
+                        new PointF(picture.Right, picture.Bottom),
+                    });
+                }
+            });
+        }
+
+        /// <summary>Three sliders: the settings of one file.</summary>
+        public static Bitmap Adjust(int size)
+        {
+            return Draw(size, (g, s) => Sliders(g, s, Ink, Blue, Color.White));
+        }
+
+        private static void Sliders(Graphics g, float s, Color line, Color knob, Color ring)
+        {
+            float[] ys = { 3.5f, 8f, 12.5f };
+            float[] xs = { 10.5f, 5.5f, 9.5f };
+            using (var pen = new Pen(line, Math.Max(1f, 1.5f * s)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var fill = new SolidBrush(knob))
+            using (var border = new Pen(ring, Math.Max(1f, 1.1f * s)))
+            {
+                for (int i = 0; i < ys.Length; i++)
+                {
+                    float r = 2.3f * s;
+                    g.DrawLine(pen, 1.5f * s, ys[i] * s, 14.5f * s, ys[i] * s);
+                    g.FillEllipse(fill, xs[i] * s - r, ys[i] * s - r, 2 * r, 2 * r);
+                    g.DrawEllipse(border, xs[i] * s - r, ys[i] * s - r, 2 * r, 2 * r);
+                }
+            }
+        }
+
+        /// <summary>Round blue badge with white sliders, for the dialog of the settings of a file.</summary>
+        public static Bitmap AdjustBadge(int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float u = size / 48f;
+                bool contrast = System.Windows.Forms.SystemInformation.HighContrast;
+                Color color = contrast ? System.Drawing.SystemColors.WindowText : Blue;
+                Color white = contrast ? System.Drawing.SystemColors.Window : Color.White;
+                if (!contrast)
+                {
+                    using (var halo = new SolidBrush(Color.FromArgb(38, color)))
+                        g.FillEllipse(halo, 0f, 0f, 48f * u, 48f * u);
+                }
+
+                using (var brush = new SolidBrush(color))
+                    g.FillEllipse(brush, 5f * u, 5f * u, 38f * u, 38f * u);
+
+                // The 16-unit slider glyph, 22 units wide, in the middle of the badge.
+                GraphicsState state = g.Save();
+                float glyph = 22f * u;
+                g.TranslateTransform((size - glyph) / 2f, (size - glyph) / 2f);
+                Sliders(g, glyph / 16f, white, white, color);
+                g.Restore(state);
+            }
+
+            return bmp;
+        }
+
+        /// <summary>Brown of the "Doe um café" button.</summary>
+        public static readonly Color Coffee = Color.FromArgb(128, 74, 34);
+
+        /// <summary>A cup of coffee with steam, on its saucer.</summary>
+        public static Bitmap CoffeeCup(int size, Color cup, Color steam)
+        {
+            return Draw(size, (g, s) => Cup(g, s, cup, steam, Color.Empty));
+        }
+
+        /// <summary>Round coffee badge with a white cup, for the donation dialog.</summary>
+        public static Bitmap CoffeeBadge(int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float u = size / 48f;
+                bool contrast = System.Windows.Forms.SystemInformation.HighContrast;
+                Color color = contrast ? System.Drawing.SystemColors.WindowText : Coffee;
+                Color white = contrast ? System.Drawing.SystemColors.Window : Color.White;
+                if (!contrast)
+                {
+                    using (var halo = new SolidBrush(Color.FromArgb(38, color)))
+                        g.FillEllipse(halo, 0f, 0f, 48f * u, 48f * u);
+                }
+
+                using (var brush = new SolidBrush(color))
+                    g.FillEllipse(brush, 5f * u, 5f * u, 38f * u, 38f * u);
+
+                GraphicsState state = g.Save();
+                float glyph = 26f * u;
+                g.TranslateTransform((size - glyph) / 2f + 0.6f * u, (size - glyph) / 2f - 0.4f * u);
+                Cup(g, glyph / 16f, white, white, color);
+                g.Restore(state);
+            }
+
+            return bmp;
+        }
+
+        /// <param name="coffee">Color of the coffee seen inside the cup; <see cref="Color.Empty"/> for none.</param>
+        private static void Cup(Graphics g, float s, Color cup, Color steam, Color coffee)
+        {
+            using (var brush = new SolidBrush(cup))
+            using (var pen = new Pen(cup, 1.5f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var steamPen = new Pen(steam, 1.25f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                // Steam: two soft waves above the cup.
+                foreach (float x in new[] { 5.2f, 8.6f })
+                {
+                    g.DrawBezier(steamPen, x * s, 5.2f * s, (x - 2f) * s, 4f * s, (x + 2f) * s, 2.6f * s, (x - 0.2f) * s, 1f * s);
+                }
+
+                // The cup: flat rim, round bottom.
+                using (var body = new GraphicsPath())
+                {
+                    body.AddLine(2.2f * s, 6.6f * s, 11.6f * s, 6.6f * s);
+                    body.AddBezier(11.6f * s, 6.6f * s, 11.6f * s, 11.4f * s, 10.2f * s, 12.9f * s, 6.9f * s, 12.9f * s);
+                    body.AddBezier(6.9f * s, 12.9f * s, 3.6f * s, 12.9f * s, 2.2f * s, 11.4f * s, 2.2f * s, 6.6f * s);
+                    body.CloseFigure();
+                    g.FillPath(brush, body);
+                }
+
+                if (coffee != Color.Empty)
+                {
+                    using (var top = new SolidBrush(coffee))
+                        g.FillRectangle(top, 3.1f * s, 7.3f * s, 7.6f * s, 0.9f * s);
+                }
+
+                // Handle and saucer.
+                g.DrawArc(pen, 10.1f * s, 7.4f * s, 4.1f * s, 3.6f * s, -80f, 175f);
+                g.DrawLine(pen, 1.2f * s, 14.5f * s, 13.4f * s, 14.5f * s);
+            }
         }
 
         /// <summary>Large illustration for the empty drop area: a fan of PDF pages and a "drop here" badge.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -9,7 +10,8 @@ namespace MultiPrint.Shell
 {
     /// <summary>
     /// Explorer integration:
-    ///  - "Imprimir com MultiPrint" on PDF files (any default PDF app) and "Imprimir PDFs com MultiPrint" on folders,
+    ///  - "Imprimir com MultiPrint" on every file type MultiPrint prints (PDFs, pictures, Office documents, text; with
+    ///    any default app) and "Imprimir arquivos com MultiPrint" on folders,
     ///    implemented with the DropTarget verb method + a COM local server (see <see cref="ComServer"/>), so the whole
     ///    selection arrives at once, with no 15-item limit and no command-line length limit;
     ///  - an optional "Send to" shortcut.
@@ -19,11 +21,24 @@ namespace MultiPrint.Shell
     {
         public const string VerbName = "MultiPrint";
         public const string PdfVerbText = "Imprimir com MultiPrint";
-        public const string FolderVerbText = "Imprimir PDFs com MultiPrint";
-        public const string SendToFileName = "MultiPrint (imprimir PDFs).lnk";
+        public const string FolderVerbText = "Imprimir arquivos com MultiPrint";
+        public const string SendToFileName = "MultiPrint (imprimir arquivos).lnk";
+
+        /// <summary>Names used by version 1.0, removed when found.</summary>
+        private const string OldSendToFileName = "MultiPrint (imprimir PDFs).lnk";
 
         private const string PdfVerbPath = @"SystemFileAssociations\.pdf\shell\" + VerbName;
         private const string FolderVerbPath = @"Directory\shell\" + VerbName;
+
+        /// <summary>The verb on each file type: SystemFileAssociations works whatever program opens the files.</summary>
+        private static IEnumerable<string> FileVerbPaths
+        {
+            get
+            {
+                foreach (string extension in FileTypes.AllExtensions)
+                    yield return @"SystemFileAssociations\" + extension.ToLowerInvariant() + @"\shell\" + VerbName;
+            }
+        }
 
         private static string ClsidString { get { return ComServer.DropTargetClsid.ToString("B").ToUpperInvariant(); } }
 
@@ -59,6 +74,31 @@ namespace MultiPrint.Shell
 
         public static bool IsPdfVerbRegistered() { return VerbExists(PdfVerbPath); }
 
+        /// <summary>The verb is on every file type of this version (a 1.0 registration only has PDFs).</summary>
+        public static bool IsFileVerbRegisteredForAll()
+        {
+            foreach (string path in FileVerbPaths)
+            {
+                if (!VerbExists(path))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool VerbTextIs(string path, string text)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.ClassesRoot.OpenSubKey(path))
+                    return key != null && string.Equals(key.GetValue("MUIVerb") as string, text, StringComparison.Ordinal);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         public static bool IsFolderVerbRegistered() { return VerbExists(FolderVerbPath); }
 
         private static bool VerbExists(string path)
@@ -81,7 +121,12 @@ namespace MultiPrint.Shell
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), SendToFileName); }
         }
 
-        public static bool IsSendToRegistered() { return File.Exists(SendToPath); }
+        private static string OldSendToPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), OldSendToFileName); }
+        }
+
+        public static bool IsSendToRegistered() { return File.Exists(SendToPath) || File.Exists(OldSendToPath); }
 
         /// <summary>True when the registration in this hive (not the merged view) exists.</summary>
         public static bool IsRegisteredIn(bool allUsers, string verbPath)
@@ -148,10 +193,13 @@ namespace MultiPrint.Shell
                 if (pdf || folder)
                     WriteComServer(classes, exe);
 
-                if (pdf)
-                    WriteVerb(classes, PdfVerbPath, PdfVerbText, exe);
-                else
-                    DeleteTree(classes, PdfVerbPath);
+                foreach (string path in FileVerbPaths)
+                {
+                    if (pdf)
+                        WriteVerb(classes, path, PdfVerbText, exe);
+                    else
+                        DeleteTree(classes, path);
+                }
 
                 if (folder)
                 {
@@ -184,7 +232,8 @@ namespace MultiPrint.Shell
         {
             using (RegistryKey classes = OpenClassesRoot(allUsers, true))
             {
-                DeleteTree(classes, PdfVerbPath);
+                foreach (string path in FileVerbPaths)
+                    DeleteTree(classes, path);
                 DeleteTree(classes, FolderVerbPath);
                 DeleteComServer(classes);
             }
@@ -219,7 +268,10 @@ namespace MultiPrint.Shell
             string machineServer = IsElevated ? GetMachineServerPath() : null;
             bool repair = serverMissing || (IsElevated && (machineServer == null || !File.Exists(machineServer)));
 
-            if ((pdf && (!IsPdfVerbRegistered() || repair)) || (folder && (!IsFolderVerbRegistered() || repair)))
+            // After an update, the new file types and the new name of the folder item are added too.
+            bool filesMissing = pdf && (!IsFileVerbRegisteredForAll() || !VerbTextIs(PdfVerbPath, PdfVerbText));
+            bool folderMissing = folder && (!IsFolderVerbRegistered() || !VerbTextIs(FolderVerbPath, FolderVerbText));
+            if ((pdf || folder) && (filesMissing || folderMissing || repair))
             {
                 if (serverMissing || serverIsUs)
                 {
@@ -231,7 +283,7 @@ namespace MultiPrint.Shell
             if (sendTo)
             {
                 string target = File.Exists(SendToPath) ? ShellLink.GetTarget(SendToPath) : null;
-                if (target == null || !File.Exists(target))
+                if (target == null || !File.Exists(target) || File.Exists(OldSendToPath))
                 {
                     CreateSendTo(exe);
                     changed = true;
@@ -380,7 +432,9 @@ namespace MultiPrint.Shell
                 string folder = Path.GetDirectoryName(SendToPath);
                 if (!Directory.Exists(folder))
                     return;
-                ShellLink.Create(SendToPath, exe, null, "Imprimir os PDFs selecionados com o MultiPrint", exe, 0);
+                ShellLink.Create(SendToPath, exe, null, "Imprimir os arquivos selecionados com o MultiPrint", exe, 0);
+                if (File.Exists(OldSendToPath))
+                    File.Delete(OldSendToPath);
             }
             catch (Exception ex)
             {
@@ -394,6 +448,8 @@ namespace MultiPrint.Shell
             {
                 if (File.Exists(SendToPath))
                     File.Delete(SendToPath);
+                if (File.Exists(OldSendToPath))
+                    File.Delete(OldSendToPath);
             }
             catch (Exception ex)
             {

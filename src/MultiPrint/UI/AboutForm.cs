@@ -7,6 +7,7 @@ using System.IO;
 using System.Windows.Forms;
 using MultiPrint.Core;
 using MultiPrint.Pdf;
+using MultiPrint.Printing;
 using MultiPrint.Shell;
 
 namespace MultiPrint.UI
@@ -60,7 +61,7 @@ namespace MultiPrint.UI
             _update = NewLink("Procurar atualizações", "Consulta no GitHub se há uma versão mais nova do MultiPrint.", (s, e) => OnUpdateLink());
             _update.Location = new Point(version.Left + version.PreferredWidth + Ui.S(12), version.Top);
             band.Controls.Add(_update);
-            Label tagline = AddText("Imprima vários PDFs de uma só vez, sem limite de arquivos ou de páginas.", Font, Ui.BodyText,
+            Label tagline = AddText("Imprima vários arquivos de uma só vez (PDFs, imagens, Word, Excel, PowerPoint e textos), sem limite de arquivos ou de páginas.", Font, Ui.BodyText,
                 textLeft, version.Top + version.PreferredHeight + Ui.S(6), textWidth, band);
             band.Height = Math.Max(icon.Bottom, tagline.Bottom) + Ui.S(22);
 
@@ -68,8 +69,8 @@ namespace MultiPrint.UI
             int y = band.Bottom + Ui.S(20);
             y = AddSection("Como usar", y);
             var steps = new StepList(width, Font,
-                "Arraste PDFs ou pastas para a janela, ou clique com o botão direito nos PDFs e escolha \"" + ShellIntegration.PdfVerbText + "\".",
-                "Escolha a impressora e as opções de impressão.",
+                "Arraste arquivos ou pastas para a janela, ou clique com o botão direito nos arquivos e escolha \"" + ShellIntegration.PdfVerbText + "\".",
+                "Escolha a impressora e as opções. Para mudar orientação, tamanho ou cópias de um arquivo só, use Alt+Enter na lista.",
                 "Clique em Imprimir e acompanhe o andamento na lista.")
             {
                 Location = new Point(ContentLeft, y),
@@ -81,11 +82,13 @@ namespace MultiPrint.UI
             y = AddSection("Atalhos do teclado", y);
             var keys = new ShortcutGrid(width, Font, new[]
             {
-                "Ctrl+O", "Adicionar PDFs",
+                "Ctrl+O", "Adicionar arquivos",
                 "Delete", "Remover da lista",
                 "Ctrl+P", "Imprimir",
+                "Alt+Enter", "Ajustes do arquivo",
                 "Alt+\u2191 \u2193", "Mover na lista",
                 "Ctrl+A", "Selecionar todos",
+                "Enter", "Abrir o arquivo",
                 "F1", "Esta janela",
             })
             {
@@ -106,6 +109,7 @@ namespace MultiPrint.UI
             string library = Pdfium.LibraryPath;
             _info.Add("Leitor de PDF", "PDFium" + LibraryVersion(library));
             _info.Add("Componente", library ?? "pdfium.dll não encontrado: reinstale o MultiPrint", library != null);
+            _info.Add("Documentos", DocumentConverter.ConverterDescription());
             _info.Add(".NET", SystemInfo.DotNetDescription());
             _info.Add("Windows", SystemInfo.WindowsDescription());
             _info.Add("Registro", Log.FilePath, true);

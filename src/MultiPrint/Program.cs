@@ -152,7 +152,7 @@ namespace MultiPrint
                     }
 
                     if (!silent)
-                        MessageBox.Show("\"" + ShellIntegration.PdfVerbText + "\" foi adicionado ao menu do botão direito dos arquivos PDF.",
+                        MessageBox.Show("\"" + ShellIntegration.PdfVerbText + "\" foi adicionado ao menu do botão direito dos PDFs, imagens e documentos.",
                             "MultiPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else

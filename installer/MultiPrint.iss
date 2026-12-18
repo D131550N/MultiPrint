@@ -1,14 +1,14 @@
 ﻿; Instalador do MultiPrint (Inno Setup 6.3 ou mais novo).
 ;
-; Compilar:  ISCC.exe /DAppVersion=1.0.0 installer\MultiPrint.iss
+; Compilar:  ISCC.exe /DAppVersion=1.1.0 installer\MultiPrint.iss
 ; Os arquivos vêm de src\MultiPrint\bin\Release (dotnet build -c Release) ou da pasta passada em /DSourceDir=...
 ;
 ; - Instala sem pedir senha de administrador (só para o usuário atual) ou, se escolhido, para todos os usuários.
 ; - Windows 7 SP1, 8.1, 10 e 11 (x86, x64 e ARM64): o mesmo MultiPrint.exe roda em todos.
-; - Adiciona "Imprimir com MultiPrint" ao menu do botão direito dos PDFs (e, opcionalmente, das pastas e do "Enviar para").
+; - Adiciona "Imprimir com MultiPrint" ao menu do botão direito dos PDFs, imagens e documentos (e, opcionalmente, das pastas e do "Enviar para").
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\src\MultiPrint\bin\Release"
@@ -20,7 +20,7 @@ AppName=MultiPrint
 AppVersion={#AppVersion}
 AppVerName=MultiPrint {#AppVersion}
 AppPublisher=MultiPrint
-AppComments=Impressão de vários PDFs de uma só vez
+AppComments=Impressão de vários arquivos de uma só vez
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription=Instalador do MultiPrint
 DefaultDirName={autopf}\MultiPrint
@@ -46,7 +46,7 @@ ShowLanguageDialog=no
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
-Name: "foldermenu"; Description: "Adicionar ""Imprimir PDFs com MultiPrint"" ao menu das pastas"; GroupDescription: "Menu do botão direito:"
+Name: "foldermenu"; Description: "Adicionar ""Imprimir arquivos com MultiPrint"" ao menu das pastas"; GroupDescription: "Menu do botão direito:"
 Name: "sendto"; Description: "Adicionar o MultiPrint ao menu ""Enviar para"""; GroupDescription: "Menu do botão direito:"
 Name: "desktopicon"; Description: "Criar um atalho na Área de Trabalho"; GroupDescription: "Atalhos:"
 
@@ -60,8 +60,8 @@ Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignorev
 Source: "..\docs\LEIA-ME.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 
 [Icons]
-Name: "{autoprograms}\MultiPrint"; Filename: "{app}\MultiPrint.exe"; Comment: "Imprimir vários PDFs de uma só vez"
-Name: "{autodesktop}\MultiPrint"; Filename: "{app}\MultiPrint.exe"; Comment: "Imprimir vários PDFs de uma só vez"; Tasks: desktopicon
+Name: "{autoprograms}\MultiPrint"; Filename: "{app}\MultiPrint.exe"; Comment: "Imprimir vários arquivos de uma só vez"
+Name: "{autodesktop}\MultiPrint"; Filename: "{app}\MultiPrint.exe"; Comment: "Imprimir vários arquivos de uma só vez"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\MultiPrint.exe"; Parameters: "--register --silent {code:RegisterOptions}"; StatusMsg: "Adicionando o MultiPrint ao menu do botão direito..."; Flags: runhidden waituntilterminated

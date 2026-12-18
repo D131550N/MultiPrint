@@ -5,7 +5,7 @@ using System.Text;
 
 namespace MultiPrint.Pdf
 {
-    internal sealed class PdfException : Exception
+    internal sealed class PdfException : MultiPrint.Core.DocumentException
     {
         public PdfException(uint errorCode, string message) : base(message) { ErrorCode = errorCode; }
 

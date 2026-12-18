@@ -25,6 +25,11 @@ namespace MultiPrint.UI
 
         public int Copies { get; set; }
 
+        /// <summary>Fewest and most copies of a file, when some files have their own number of copies.</summary>
+        public int MinCopies { get; set; }
+
+        public int MaxCopies { get; set; }
+
         public bool Collate { get; set; }
 
         public string PrinterName { get; set; }
@@ -62,8 +67,10 @@ namespace MultiPrint.UI
                 new StatTile(summary.Files.ToString("N0"), summary.Files == 1 ? "arquivo" : "arquivos"),
                 new StatTile(pages, summary.Pages == 1 && !summary.PagesUnknown ? "página" : "páginas"),
             };
-            if (summary.Copies > 1)
-                tiles.Add(new StatTile(summary.Copies.ToString("N0"), summary.Collate ? "cópias agrupadas" : "cópias sem agrupar"));
+            if (summary.MinCopies > 0 && summary.MinCopies != summary.MaxCopies)
+                tiles.Add(new StatTile(summary.MinCopies.ToString("N0") + "\u2013" + summary.MaxCopies.ToString("N0"), "cópias por arquivo"));
+            else if (Math.Max(summary.Copies, summary.MaxCopies) > 1)
+                tiles.Add(new StatTile(Math.Max(summary.Copies, summary.MaxCopies).ToString("N0"), summary.Collate ? "cópias agrupadas" : "cópias sem agrupar"));
             int x = TextLeft;
             foreach (StatTile tile in tiles)
             {

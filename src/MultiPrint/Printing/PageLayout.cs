@@ -10,6 +10,8 @@ namespace MultiPrint.Printing
         ShrinkOversized = 1,
         /// <summary>100%, centered on the sheet (may be cut by the printer margins).</summary>
         ActualSize = 2,
+        /// <summary>Enlarge or reduce the page to cover the whole printable area; what overflows is cut (photos).</summary>
+        Fill = 3,
     }
 
     internal enum OrientationMode
@@ -87,6 +89,7 @@ namespace MultiPrint.Printing
             {
                 case ScaleMode.ActualSize: scale = 1.0; break;
                 case ScaleMode.ShrinkOversized: scale = Math.Min(1.0, fit); break;
+                case ScaleMode.Fill: scale = Math.Max(availableW / contentW, availableH / contentH); break;
                 default: scale = fit; break;
             }
 

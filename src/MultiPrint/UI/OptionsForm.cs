@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using MultiPrint.Core;
@@ -17,6 +18,25 @@ namespace MultiPrint.UI
         private readonly CheckBox _confirm;
         private readonly CheckBox _sort;
         private readonly CheckBox _updates;
+        private readonly CheckBox _folderPdf;
+        private readonly CheckBox _folderImages;
+        private readonly CheckBox _folderDocuments;
+        private readonly CheckBox _folderText;
+
+        /// <summary>Kinds of files taken when a folder is added (files chosen one by one are always taken).</summary>
+        public static List<FileKind> FolderKinds(AppSettings settings)
+        {
+            var kinds = new List<FileKind>();
+            if (settings.GetBool("Folder.Pdf", true))
+                kinds.Add(FileKind.Pdf);
+            if (settings.GetBool("Folder.Images", true))
+                kinds.Add(FileKind.Image);
+            if (settings.GetBool("Folder.Documents", true))
+                kinds.Add(FileKind.Document);
+            if (settings.GetBool("Folder.Text", false))
+                kinds.Add(FileKind.Text);
+            return kinds;
+        }
 
         public OptionsForm(AppSettings settings)
         {
@@ -36,7 +56,7 @@ namespace MultiPrint.UI
             var layout = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill };
 
             layout.Controls.Add(Ui.SectionTitle("Integração com o Windows"));
-            _pdfMenu = Check("Mostrar \"" + ShellIntegration.PdfVerbText + "\" ao clicar com o botão direito em arquivos PDF",
+            _pdfMenu = Check("Mostrar \"" + ShellIntegration.PdfVerbText + "\" ao clicar com o botão direito em PDFs, imagens e documentos",
                 ShellIntegration.IsPdfVerbRegistered());
             _folderMenu = Check("Mostrar \"" + ShellIntegration.FolderVerbText + "\" ao clicar com o botão direito em pastas",
                 ShellIntegration.IsFolderVerbRegistered());
@@ -59,6 +79,22 @@ namespace MultiPrint.UI
             _confirm = Check("Pedir confirmação antes de imprimir", settings.GetBool("ConfirmPrint", true));
             _updates = Check("Procurar novas versões no GitHub (uma vez por dia)", settings.GetBool("Update.Check", true));
             layout.Controls.Add(_subfolders);
+
+            var kindsLabel = new Label { Text = "Ao adicionar uma pasta, incluir:", AutoSize = true, Margin = Ui.P(4, 6, 0, 0) };
+            layout.Controls.Add(kindsLabel);
+            var kinds = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = Ui.P(20, 0, 0, 2), MaximumSize = new Size(Ui.S(540), 0) };
+            List<FileKind> chosen = FolderKinds(settings);
+            _folderPdf = Check("PDFs", chosen.Contains(FileKind.Pdf));
+            _folderImages = Check("Imagens", chosen.Contains(FileKind.Image));
+            _folderDocuments = Check("Word, Excel e PowerPoint", chosen.Contains(FileKind.Document));
+            _folderText = Check("Arquivos de texto", chosen.Contains(FileKind.Text));
+            foreach (CheckBox box in new[] { _folderPdf, _folderImages, _folderDocuments, _folderText })
+            {
+                box.Margin = Ui.P(0, 3, 14, 3);
+                kinds.Controls.Add(box);
+            }
+
+            layout.Controls.Add(kinds);
             layout.Controls.Add(_sort);
             layout.Controls.Add(_confirm);
             layout.Controls.Add(_updates);
@@ -84,6 +120,10 @@ namespace MultiPrint.UI
         private void OnOk(object sender, EventArgs e)
         {
             _settings.SetBool("IncludeSubfolders", _subfolders.Checked);
+            _settings.SetBool("Folder.Pdf", _folderPdf.Checked);
+            _settings.SetBool("Folder.Images", _folderImages.Checked);
+            _settings.SetBool("Folder.Documents", _folderDocuments.Checked);
+            _settings.SetBool("Folder.Text", _folderText.Checked);
             _settings.SetBool("SortAdded", _sort.Checked);
             _settings.SetBool("ConfirmPrint", _confirm.Checked);
             _settings.SetBool("Update.Check", _updates.Checked);

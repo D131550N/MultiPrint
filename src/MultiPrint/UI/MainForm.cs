@@ -26,8 +26,14 @@ namespace MultiPrint.UI
 
         private const int AutoPaperValue = -1;
 
+        // List columns.
+        private const int ColNumber = 0, ColName = 1, ColPages = 2, ColSettings = 3, ColSize = 4, ColStatus = 5, ColFolder = 6, ColumnCount = 7;
+
+        // List icons, by kind of file.
+        private const int IconPdf = 0, IconImage = 1, IconText = 2, IconWord = 3, IconExcel = 4, IconPowerPoint = 5;
+
         private readonly AppSettings _settings;
-        private readonly List<PdfItem> _items = new List<PdfItem>();
+        private readonly List<PrintItem> _items = new List<PrintItem>();
         private readonly HashSet<string> _paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly PageCounter _counter = new PageCounter();
         private readonly System.Windows.Forms.Timer _refreshTimer = new System.Windows.Forms.Timer();
@@ -47,7 +53,7 @@ namespace MultiPrint.UI
         // Printing state
         private PrintEngine _engine;
         private Thread _printThread;
-        private List<PdfItem> _printingItems;
+        private List<PrintItem> _printingItems;
         private volatile int _printingIndex = -1;
         private bool _closeAfterPrint;
         private DateTime _printStarted;
@@ -58,13 +64,13 @@ namespace MultiPrint.UI
 
         // Controls
         private ToolStrip _toolbar;
-        private ToolStripButton _addFilesButton, _addFolderButton, _removeButton, _clearButton, _upButton, _downButton, _sortButton, _optionsButton, _aboutButton;
+        private ToolStripButton _addFilesButton, _addFolderButton, _removeButton, _clearButton, _upButton, _downButton, _sortButton, _fileSettingsButton, _optionsButton, _aboutButton;
         private Panel _listHost;
         private DropZone _dropZone;
         private SmoothListView _list;
         private ImageList _listImages;
         private ContextMenuStrip _listMenu;
-        private ToolStripMenuItem _menuOpen, _menuOpenFolder, _menuPassword, _menuRemove, _menuUp, _menuDown;
+        private ToolStripMenuItem _menuOpen, _menuOpenFolder, _menuSettings, _menuResetSettings, _menuPassword, _menuRemove, _menuUp, _menuDown;
         private Panel _settingsScroll;
         private TableLayoutPanel _settingsTable;
         private ComboBox _printerCombo, _duplexCombo, _colorCombo, _paperCombo, _sourceCombo, _orientationCombo, _scaleCombo, _jobCombo, _qualityCombo;
@@ -77,7 +83,7 @@ namespace MultiPrint.UI
         private Label _summaryLabel, _statusLabel;
         private UpdateBar _updateBar;
         private ProgressBar _progress;
-        private Button _printButton, _cancelButton;
+        private Button _printButton, _cancelButton, _coffeeButton;
         private ToolTip _toolTip;
         private bool _fillingColumn;
 
@@ -87,7 +93,7 @@ namespace MultiPrint.UI
             if (initialPaths != null && initialPaths.Count > 0)
                 _pendingPaths.Add(new List<string>(initialPaths).ToArray());
 
-            Text = "MultiPrint - Impressão de PDFs em lote";
+            Text = "MultiPrint - Impressão em lote";
             Font = Ui.BaseFont;
             AutoScaleMode = AutoScaleMode.None;
             Icon = Icons.AppIcon();
@@ -165,13 +171,14 @@ namespace MultiPrint.UI
                 CanOverflow = true,
             };
 
-            _addFilesButton = ToolButton("Adicionar PDFs", Icons.AddFiles(icon), "Escolher arquivos PDF (Ctrl+O)", (s, e) => ChooseFiles());
-            _addFolderButton = ToolButton("Adicionar pasta", Icons.AddFolder(icon), "Adicionar todos os PDFs de uma ou mais pastas", (s, e) => ChooseFolder());
+            _addFilesButton = ToolButton("Adicionar arquivos", Icons.AddFiles(icon), "Escolher arquivos: PDF, imagens, Word, Excel, PowerPoint e texto (Ctrl+O)", (s, e) => ChooseFiles());
+            _addFolderButton = ToolButton("Adicionar pasta", Icons.AddFolder(icon), "Adicionar os arquivos de uma ou mais pastas", (s, e) => ChooseFolder());
             _removeButton = ToolButton("Remover", Icons.Remove(icon), "Remover os arquivos selecionados da lista (Delete)", (s, e) => RemoveSelected());
             _clearButton = ToolButton("Limpar lista", Icons.Clear(icon), "Remover todos os arquivos da lista", (s, e) => ClearList());
             _upButton = ToolButton("Subir", Icons.Up(icon), "Mover os selecionados para cima (Alt+Seta para cima)", (s, e) => MoveSelected(-1));
             _downButton = ToolButton("Descer", Icons.Down(icon), "Mover os selecionados para baixo (Alt+Seta para baixo)", (s, e) => MoveSelected(1));
-            _sortButton = ToolButton("Ordenar", Icons.Sort(icon), "Ordenar a lista por nome do arquivo", (s, e) => SortBy(1, false));
+            _sortButton = ToolButton("Ordenar", Icons.Sort(icon), "Ordenar a lista por nome do arquivo", (s, e) => SortBy(ColName, false));
+            _fileSettingsButton = ToolButton("Ajustes do arquivo", Icons.Adjust(icon), "Orientação, tamanho na folha e cópias só dos arquivos selecionados (Alt+Enter)", (s, e) => ShowFileSettings());
             _optionsButton = ToolButton("Opções", Icons.Settings(icon), "Menu de contexto do Windows e outras opções", (s, e) => ShowOptions());
             _aboutButton = ToolButton("Sobre", Icons.Info(icon), "Sobre o MultiPrint (F1)", (s, e) => ShowAbout());
             _optionsButton.Alignment = ToolStripItemAlignment.Right;
@@ -180,7 +187,7 @@ namespace MultiPrint.UI
             _toolbar.Items.AddRange(new ToolStripItem[]
             {
                 _addFilesButton, _addFolderButton, new ToolStripSeparator(), _removeButton, _clearButton, new ToolStripSeparator(),
-                _upButton, _downButton, _sortButton, _aboutButton, _optionsButton,
+                _upButton, _downButton, _sortButton, new ToolStripSeparator(), _fileSettingsButton, _aboutButton, _optionsButton,
             });
         }
 
@@ -209,7 +216,12 @@ namespace MultiPrint.UI
 
             int iconSize = Ui.S(16);
             _listImages = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(iconSize, iconSize) };
-            _listImages.Images.Add(Icons.PdfFile(iconSize));
+            _listImages.Images.Add(Icons.PdfFile(iconSize)); // IconPdf
+            _listImages.Images.Add(Icons.ImageFile(iconSize)); // IconImage
+            _listImages.Images.Add(Icons.TextFile(iconSize)); // IconText
+            _listImages.Images.Add(Icons.WordFile(iconSize)); // IconWord
+            _listImages.Images.Add(Icons.ExcelFile(iconSize)); // IconExcel
+            _listImages.Images.Add(Icons.PowerPointFile(iconSize)); // IconPowerPoint
 
             _list = new SmoothListView
             {
@@ -226,12 +238,13 @@ namespace MultiPrint.UI
             };
 
             int[] widths = ParseColumnWidths(_settings.GetString("List.Columns", null));
-            _list.Columns.Add("#", widths != null ? widths[0] : Ui.S(50), HorizontalAlignment.Right);
-            _list.Columns.Add("Arquivo", widths != null ? widths[1] : Ui.S(250));
-            _list.Columns.Add("Páginas", widths != null ? widths[2] : Ui.S(70), HorizontalAlignment.Right);
-            _list.Columns.Add("Tamanho", widths != null ? widths[3] : Ui.S(80), HorizontalAlignment.Right);
-            _list.Columns.Add("Situação", widths != null ? widths[4] : Ui.S(220));
-            _list.Columns.Add("Pasta", widths != null ? widths[5] : Ui.S(300));
+            _list.Columns.Add("#", widths != null ? widths[ColNumber] : Ui.S(50), HorizontalAlignment.Right);
+            _list.Columns.Add("Arquivo", widths != null ? widths[ColName] : Ui.S(250));
+            _list.Columns.Add("Páginas", widths != null ? widths[ColPages] : Ui.S(70), HorizontalAlignment.Right);
+            _list.Columns.Add("Ajustes", widths != null ? widths[ColSettings] : Ui.S(150));
+            _list.Columns.Add("Tamanho", widths != null ? widths[ColSize] : Ui.S(80), HorizontalAlignment.Right);
+            _list.Columns.Add("Situação", widths != null ? widths[ColStatus] : Ui.S(220));
+            _list.Columns.Add("Pasta", widths != null ? widths[ColFolder] : Ui.S(300));
 
             _list.Resize += (s, e) => FillLastColumn();
             _list.ColumnWidthChanged += (s, e) =>
@@ -249,8 +262,10 @@ namespace MultiPrint.UI
             _list.KeyDown += OnListKeyDown;
 
             _listMenu = new ContextMenuStrip();
-            _menuOpen = new ToolStripMenuItem("Abrir o PDF", null, (s, e) => OpenSelected());
+            _menuOpen = new ToolStripMenuItem("Abrir o arquivo", null, (s, e) => OpenSelected());
             _menuOpenFolder = new ToolStripMenuItem("Abrir a pasta do arquivo", null, (s, e) => OpenSelectedFolder());
+            _menuSettings = new ToolStripMenuItem("Ajustes deste arquivo...", null, (s, e) => ShowFileSettings()) { ShortcutKeyDisplayString = "Alt+Enter" };
+            _menuResetSettings = new ToolStripMenuItem("Voltar aos ajustes da impressão", null, (s, e) => ResetFileSettings());
             _menuPassword = new ToolStripMenuItem("Informar senha...", null, (s, e) => AskPasswordForSelected());
             _menuUp = new ToolStripMenuItem("Mover para cima", null, (s, e) => MoveSelected(-1));
             _menuDown = new ToolStripMenuItem("Mover para baixo", null, (s, e) => MoveSelected(1));
@@ -258,8 +273,8 @@ namespace MultiPrint.UI
             _menuOpen.Font = new Font(_menuOpen.Font, FontStyle.Bold);
             _listMenu.Items.AddRange(new ToolStripItem[]
             {
-                _menuOpen, _menuOpenFolder, new ToolStripSeparator(), _menuPassword, new ToolStripSeparator(), _menuUp, _menuDown,
-                new ToolStripSeparator(), _menuRemove,
+                _menuOpen, _menuOpenFolder, new ToolStripSeparator(), _menuSettings, _menuResetSettings, new ToolStripSeparator(),
+                _menuPassword, new ToolStripSeparator(), _menuUp, _menuDown, new ToolStripSeparator(), _menuRemove,
             });
             _listMenu.Opening += (s, e) =>
             {
@@ -271,11 +286,18 @@ namespace MultiPrint.UI
                 }
 
                 bool busy = IsPrinting;
-                PdfItem first = _items[_list.SelectedIndices[0]];
+                PrintItem first = _items[_list.SelectedIndices[0]];
                 _menuOpen.Enabled = count == 1;
                 _menuOpenFolder.Enabled = count == 1;
                 _menuPassword.Enabled = count == 1 && first.State == ItemState.NeedsPassword && !busy;
                 _menuUp.Enabled = _menuDown.Enabled = _menuRemove.Enabled = !busy;
+                _menuSettings.Text = count == 1 ? "Ajustes deste arquivo..." : "Ajustes dos " + count.ToString("N0") + " arquivos...";
+                _menuSettings.Enabled = !busy;
+                bool own = false;
+                foreach (int index in _list.SelectedIndices)
+                    own |= _items[index].HasOwnSettings;
+                _menuResetSettings.Visible = own;
+                _menuResetSettings.Enabled = !busy;
             };
             _list.ContextMenuStrip = _listMenu;
 
@@ -370,17 +392,20 @@ namespace MultiPrint.UI
                 new Choice("Paisagem", (int)OrientationMode.Landscape),
             });
             SelectValue(_orientationCombo, _settings.GetInt("Orientation", 0));
-            _toolTip.SetToolTip(_orientationCombo, "Automática: páginas deitadas são giradas para aproveitar o papel.");
+            _toolTip.SetToolTip(_orientationCombo, "Automática: páginas e fotos deitadas são giradas para aproveitar a folha.\nPara mudar só alguns arquivos, use Ajustes do arquivo (Alt+Enter na lista).");
             AddRow("Orientação:", _orientationCombo);
 
             _scaleCombo = Ui.DropDown();
             _scaleCombo.Items.AddRange(new object[]
             {
-                new Choice("Ajustar à página", (int)ScaleMode.Fit),
+                new Choice("Ajustar à folha", (int)ScaleMode.Fit),
+                new Choice("Preencher a folha", (int)ScaleMode.Fill),
                 new Choice("Reduzir só páginas grandes", (int)ScaleMode.ShrinkOversized),
                 new Choice("Tamanho real (100%)", (int)ScaleMode.ActualSize),
             });
             SelectValue(_scaleCombo, _settings.GetInt("Scale", 0));
+            _toolTip.SetToolTip(_scaleCombo, "Ajustar: a página inteira aparece, com sobra de folha se as proporções forem diferentes.\n" +
+                                             "Preencher: cobre a folha toda e corta o que sobrar (bom para fotos).");
             AddRow("Tamanho:", _scaleCombo);
 
             // --- Pages
@@ -469,8 +494,9 @@ namespace MultiPrint.UI
                     e.Graphics.DrawLine(pen, 0, 0, ((Control)s).Width, 0);
             };
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, Margin = Padding.Empty };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2, Margin = Padding.Empty };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -526,6 +552,28 @@ namespace MultiPrint.UI
                 };
             }
 
+            // A Pix for whoever wants to thank: quiet, beside the main button.
+            int cup = Ui.S(18);
+            if (Ui.HighContrast)
+            {
+                _coffeeButton = new Button
+                {
+                    Image = Icons.CoffeeCup(cup, SystemColors.ControlText, SystemColors.ControlText),
+                    TextImageRelation = TextImageRelation.ImageBeforeText,
+                };
+            }
+            else
+            {
+                _coffeeButton = new AccentButton { Soft = true, EnabledImage = Icons.CoffeeCup(cup, Icons.Coffee, Color.FromArgb(196, 146, 104)) };
+            }
+
+            _coffeeButton.Text = "Doe um café";
+            _coffeeButton.Size = new Size(TextRenderer.MeasureText(_coffeeButton.Text, Font).Width + cup + Ui.S(44), Ui.S(40));
+            _coffeeButton.Anchor = AnchorStyles.Right;
+            _coffeeButton.Margin = Ui.P(12, 0, 10, 0);
+            _coffeeButton.Click += (s, e) => ShowDonation();
+            _toolTip.SetToolTip(_coffeeButton, "Gostou do MultiPrint? Apoie com um Pix de qualquer valor.");
+
             _printButton.Text = "Imprimir";
             _printButton.Size = Ui.S(150, 40);
             _printButton.Anchor = AnchorStyles.Right;
@@ -536,11 +584,13 @@ namespace MultiPrint.UI
 
             layout.Controls.Add(_summaryLabel, 0, 0);
             layout.Controls.Add(_statusLabel, 0, 1);
-            layout.Controls.Add(_progress, 1, 0);
+            layout.Controls.Add(_coffeeButton, 1, 0);
+            layout.SetRowSpan(_coffeeButton, 2);
+            layout.Controls.Add(_progress, 2, 0);
             layout.SetRowSpan(_progress, 2);
-            layout.Controls.Add(_cancelButton, 2, 0);
+            layout.Controls.Add(_cancelButton, 3, 0);
             layout.SetRowSpan(_cancelButton, 2);
-            layout.Controls.Add(_printButton, 3, 0);
+            layout.Controls.Add(_printButton, 4, 0);
             layout.SetRowSpan(_printButton, 2);
             bottom.Controls.Add(layout);
         }
@@ -553,7 +603,7 @@ namespace MultiPrint.UI
             UpdateEmptyState();
             UpdateButtons();
             UpdateSummary();
-            SetStatus("Arraste PDFs para a janela ou use \"Adicionar PDFs\".");
+            SetStatus("Arraste arquivos para a janela ou use \"Adicionar arquivos\".");
             LoadPrinters();
 
             foreach (string[] paths in _pendingPaths)
@@ -677,11 +727,13 @@ namespace MultiPrint.UI
         {
             if (string.IsNullOrEmpty(text))
                 return null;
-            string[] parts = text.Split(',');
-            if (parts.Length != 6)
+            var parts = new List<string>(text.Split(','));
+            if (parts.Count == ColumnCount - 1)
+                parts.Insert(ColSettings, Ui.S(150).ToString(CultureInfo.InvariantCulture)); // saved by version 1.0, before "Ajustes"
+            if (parts.Count != ColumnCount)
                 return null;
-            var widths = new int[6];
-            for (int i = 0; i < 6; i++)
+            var widths = new int[ColumnCount];
+            for (int i = 0; i < ColumnCount; i++)
             {
                 if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out widths[i]) || widths[i] < 0 || widths[i] > 5000)
                     return null;
@@ -712,7 +764,7 @@ namespace MultiPrint.UI
                 }
 
                 if (changed)
-                    OnUi(() => SetStatus("Pronto: \"" + ShellIntegration.PdfVerbText + "\" foi adicionado ao menu do botão direito dos PDFs."));
+                    OnUi(() => SetStatus("Pronto: \"" + ShellIntegration.PdfVerbText + "\" foi adicionado ao menu do botão direito dos arquivos."));
             });
         }
 
@@ -788,8 +840,8 @@ namespace MultiPrint.UI
         {
             using (var dialog = new OpenFileDialog
             {
-                Title = "Escolha os arquivos PDF",
-                Filter = "Arquivos PDF (*.pdf)|*.pdf|Todos os arquivos (*.*)|*.*",
+                Title = "Escolha os arquivos para imprimir",
+                Filter = FileTypes.DialogFilter,
                 Multiselect = true,
                 CheckFileExists = true,
                 RestoreDirectory = true,
@@ -807,7 +859,7 @@ namespace MultiPrint.UI
 
         private void ChooseFolder()
         {
-            string[] folders = FolderPicker.Pick(this, "Escolha as pastas com os PDFs", _settings.GetString("LastFolder", null));
+            string[] folders = FolderPicker.Pick(this, "Escolha as pastas com os arquivos", _settings.GetString("LastFolder", null));
             if (folders == null || folders.Length == 0)
                 return;
             _settings.SetString("LastFolder", folders[0]);
@@ -823,15 +875,16 @@ namespace MultiPrint.UI
 
             bool recurse = _settings.GetBool("IncludeSubfolders", true);
             bool sort = _settings.GetBool("SortAdded", true);
+            List<FileKind> kinds = OptionsForm.FolderKinds(_settings);
             string[] copy = (string[])paths.Clone();
             _collecting++;
-            SetStatus("Procurando arquivos PDF...");
+            SetStatus("Procurando arquivos...");
             RunInBackground(false, () =>
             {
                 FileCollector.Result result = null;
                 try
                 {
-                    result = FileCollector.Collect(copy, recurse, sort, () => _closing);
+                    result = FileCollector.Collect(copy, recurse, sort, kinds, () => _closing);
                 }
                 catch (Exception ex)
                 {
@@ -858,7 +911,7 @@ namespace MultiPrint.UI
                     continue;
                 }
 
-                var item = new PdfItem(file);
+                var item = new PrintItem(file);
                 _items.Add(item);
                 _counter.Enqueue(item);
                 added++;
@@ -876,7 +929,7 @@ namespace MultiPrint.UI
             if (duplicates > 0)
                 parts.Add(Ui.Plural(duplicates, "já estava na lista", "já estavam na lista"));
             if (result.Ignored > 0)
-                parts.Add(Ui.Plural(result.Ignored, "item ignorado (não é PDF)", "itens ignorados (não são PDF)"));
+                parts.Add(Ui.Plural(result.Ignored, "item ignorado (formato que o MultiPrint não imprime)", "itens ignorados (formato que o MultiPrint não imprime)"));
             if (result.FoldersWithErrors > 0)
                 parts.Add(Ui.Plural(result.FoldersWithErrors, "pasta sem acesso", "pastas sem acesso"));
             SetStatus(string.Join(" · ", parts.ToArray()) + ".");
@@ -895,7 +948,8 @@ namespace MultiPrint.UI
             var indexes = SelectedIndexes();
             for (int i = indexes.Count - 1; i >= 0; i--)
             {
-                PdfItem item = _items[indexes[i]];
+                PrintItem item = _items[indexes[i]];
+                item.Removed = true;
                 _paths.Remove(item.Path);
                 _items.RemoveAt(indexes[i]);
             }
@@ -922,6 +976,8 @@ namespace MultiPrint.UI
             if (confirm && _items.Count > 20 && MessageBox.Show(this, "Remover todos os " + _items.Count.ToString("N0") + " arquivos da lista?", "MultiPrint",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
+            foreach (PrintItem item in _items)
+                item.Removed = true;
             _items.Clear();
             _paths.Clear();
             _list.SelectedIndices.Clear();
@@ -942,7 +998,7 @@ namespace MultiPrint.UI
             if (direction > 0 && indexes[indexes.Count - 1] == _items.Count - 1)
                 return;
 
-            var selected = new List<PdfItem>();
+            var selected = new List<PrintItem>();
             foreach (int i in indexes)
                 selected.Add(_items[i]);
 
@@ -950,7 +1006,7 @@ namespace MultiPrint.UI
             {
                 foreach (int i in indexes)
                 {
-                    PdfItem item = _items[i];
+                    PrintItem item = _items[i];
                     _items[i] = _items[i - 1];
                     _items[i - 1] = item;
                 }
@@ -960,7 +1016,7 @@ namespace MultiPrint.UI
                 for (int k = indexes.Count - 1; k >= 0; k--)
                 {
                     int i = indexes[k];
-                    PdfItem item = _items[i];
+                    PrintItem item = _items[i];
                     _items[i] = _items[i + 1];
                     _items[i + 1] = item;
                 }
@@ -968,7 +1024,7 @@ namespace MultiPrint.UI
 
             _sortColumn = -1;
             _list.SelectedIndices.Clear();
-            foreach (PdfItem item in selected)
+            foreach (PrintItem item in selected)
                 _list.SelectedIndices.Add(_items.IndexOf(item));
             int focus = _items.IndexOf(direction < 0 ? selected[0] : selected[selected.Count - 1]);
             _list.EnsureVisible(focus);
@@ -980,23 +1036,24 @@ namespace MultiPrint.UI
         {
             if (IsPrinting || _items.Count < 2)
                 return;
-            Comparison<PdfItem> compare;
+            Comparison<PrintItem> compare;
             switch (column)
             {
-                case 2: compare = (a, b) => a.PageCount.CompareTo(b.PageCount); break;
-                case 3: compare = (a, b) => a.Size.CompareTo(b.Size); break;
-                case 4: compare = (a, b) => StatusText(a).CompareTo(StatusText(b)); break;
-                case 5: compare = (a, b) => NativeMethods.StrCmpLogicalSafe(a.Path, b.Path); break;
-                case 0: return;
+                case ColPages: compare = (a, b) => a.PageCount.CompareTo(b.PageCount); break;
+                case ColSettings: compare = (a, b) => string.CompareOrdinal(SettingsText(a), SettingsText(b)); break;
+                case ColSize: compare = (a, b) => a.Size.CompareTo(b.Size); break;
+                case ColStatus: compare = (a, b) => StatusText(a).CompareTo(StatusText(b)); break;
+                case ColFolder: compare = (a, b) => NativeMethods.StrCmpLogicalSafe(a.Path, b.Path); break;
+                case ColNumber: return;
                 default: compare = (a, b) => NativeMethods.StrCmpLogicalSafe(a.Name, b.Name); break;
             }
 
-            var selected = new List<PdfItem>();
+            var selected = new List<PrintItem>();
             foreach (int i in SelectedIndexes())
                 selected.Add(_items[i]);
 
             // Stable sort: List.Sort is not stable, so keep the original order as tie-breaker.
-            var order = new Dictionary<PdfItem, int>();
+            var order = new Dictionary<PrintItem, int>();
             for (int i = 0; i < _items.Count; i++)
                 order[_items[i]] = i;
             _items.Sort((a, b) =>
@@ -1009,7 +1066,7 @@ namespace MultiPrint.UI
             _sortColumn = column;
             _sortDescending = descending;
             _list.SelectedIndices.Clear();
-            foreach (PdfItem item in selected)
+            foreach (PrintItem item in selected)
                 _list.SelectedIndices.Add(_items.IndexOf(item));
             RefreshList();
             SetStatus("Lista ordenada por " + _list.Columns[column].Text.ToLowerInvariant() + (descending ? " (decrescente)." : "."));
@@ -1069,6 +1126,12 @@ namespace MultiPrint.UI
                 return true;
             }
 
+            if (keyData == (Keys.Alt | Keys.Enter) && _list.Focused)
+            {
+                ShowFileSettings();
+                return true;
+            }
+
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -1076,7 +1139,7 @@ namespace MultiPrint.UI
         {
             if (_list.SelectedIndices.Count != 1)
                 return;
-            PdfItem item = _items[_list.SelectedIndices[0]];
+            PrintItem item = _items[_list.SelectedIndices[0]];
             if (item.State == ItemState.NeedsPassword && !IsPrinting)
                 AskPassword(item);
             else
@@ -1087,7 +1150,7 @@ namespace MultiPrint.UI
         {
             if (_list.SelectedIndices.Count != 1)
                 return;
-            PdfItem item = _items[_list.SelectedIndices[0]];
+            PrintItem item = _items[_list.SelectedIndices[0]];
             try
             {
                 Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true });
@@ -1102,7 +1165,7 @@ namespace MultiPrint.UI
         {
             if (_list.SelectedIndices.Count != 1)
                 return;
-            PdfItem item = _items[_list.SelectedIndices[0]];
+            PrintItem item = _items[_list.SelectedIndices[0]];
             try
             {
                 Process.Start("explorer.exe", "/select,\"" + item.Path + "\"");
@@ -1119,7 +1182,7 @@ namespace MultiPrint.UI
                 AskPassword(_items[_list.SelectedIndices[0]]);
         }
 
-        private void AskPassword(PdfItem item)
+        private void AskPassword(PrintItem item)
         {
             using (var form = new PasswordForm(item.Name))
             {
@@ -1222,34 +1285,183 @@ namespace MultiPrint.UI
         {
             if (e.ItemIndex < 0 || e.ItemIndex >= _items.Count)
             {
-                e.Item = new ListViewItem(new[] { string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty });
+                e.Item = new ListViewItem(new string[ColumnCount]);
                 return;
             }
 
-            PdfItem item = _items[e.ItemIndex];
-            string pages = item.PageCount >= 0 ? item.PageCount.ToString("N0") : (item.State == ItemState.Reading ? "..." : "-");
-            var row = new ListViewItem(new[]
-            {
-                (e.ItemIndex + 1).ToString("N0"),
-                item.Name,
-                pages,
-                Ui.FormatSize(item.Size),
-                StatusText(item),
-                item.Folder,
-            }, 0);
+            PrintItem item = _items[e.ItemIndex];
+            string pages = item.PageCount >= 0 ? item.PageCount.ToString("N0")
+                : (item.State == ItemState.Reading || item.State == ItemState.Converting ? "..." : "-");
+            var columns = new string[ColumnCount];
+            columns[ColNumber] = (e.ItemIndex + 1).ToString("N0");
+            columns[ColName] = item.Name;
+            columns[ColPages] = pages;
+            columns[ColSettings] = SettingsText(item);
+            columns[ColSize] = Ui.FormatSize(item.Size);
+            columns[ColStatus] = StatusText(item);
+            columns[ColFolder] = item.Folder;
+            var row = new ListViewItem(columns, IconOf(item));
             row.UseItemStyleForSubItems = false;
             Color color = StatusColor(item);
-            row.SubItems[4].ForeColor = color;
+            row.SubItems[ColStatus].ForeColor = color;
             if (item.State == ItemState.Invalid || item.State == ItemState.Failed)
-                row.SubItems[1].ForeColor = color;
+                row.SubItems[ColName].ForeColor = color;
+            row.SubItems[ColSettings].ForeColor = item.HasOwnSettings ? (Ui.HighContrast ? SystemColors.WindowText : Ui.AccentDark) : Ui.MutedText;
             e.Item = row;
         }
 
-        private static string StatusText(PdfItem item)
+        private static int IconOf(PrintItem item)
+        {
+            switch (item.Kind)
+            {
+                case FileKind.Image: return IconImage;
+                case FileKind.Text: return IconText;
+                case FileKind.Document:
+                    switch (FileTypes.AppOf(item.Path))
+                    {
+                        case DocumentApp.Excel: return IconExcel;
+                        case DocumentApp.PowerPoint: return IconPowerPoint;
+                        default: return IconWord;
+                    }
+
+                default: return IconPdf;
+            }
+        }
+
+        /// <summary>The "Ajustes" column: what this file does differently from the rest of the print.</summary>
+        private static string SettingsText(PrintItem item)
+        {
+            return FileSettingsForm.Describe(item);
+        }
+
+        // ================================================================== settings of each file
+
+        private void ShowFileSettings()
+        {
+            if (IsPrinting || _list.SelectedIndices.Count == 0)
+                return;
+            var selected = new List<PrintItem>();
+            foreach (int index in SelectedIndexes())
+                selected.Add(_items[index]);
+
+            PreviewPaper basePaper = BasePreviewPaper();
+            var defaults = new FileSettingsDefaults
+            {
+                Orientation = (OrientationMode)SelectedValue(_orientationCombo, 0),
+                Scale = (ScaleMode)SelectedValue(_scaleCombo, 0),
+                Copies = (int)_copies.Value,
+                PaperFor = (width, height) => PreviewPaperFor(basePaper, width, height),
+            };
+
+            using (var form = new FileSettingsForm(selected, defaults))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK)
+                    return;
+                foreach (PrintItem item in selected)
+                    form.ApplyTo(item);
+            }
+
+            RefreshList();
+            UpdateSummary();
+            int own = selected.FindAll(item => item.HasOwnSettings).Count;
+            if (selected.Count == 1)
+                SetStatus(own == 1 ? "\"" + selected[0].Name + "\": " + FileSettingsForm.Describe(selected[0]).ToLowerInvariant() + "."
+                                   : "\"" + selected[0].Name + "\" segue as configurações da impressão.");
+            else
+                SetStatus("Ajustes aplicados a " + selected.Count.ToString("N0") + " arquivos.");
+        }
+
+        private void ResetFileSettings()
+        {
+            if (IsPrinting)
+                return;
+            int changed = 0;
+            foreach (int index in SelectedIndexes())
+            {
+                PrintItem item = _items[index];
+                if (!item.HasOwnSettings)
+                    continue;
+                item.Orientation = null;
+                item.Scale = null;
+                item.Copies = null;
+                changed++;
+            }
+
+            RefreshList();
+            UpdateSummary();
+            SetStatus(Ui.Plural(changed, "arquivo voltou", "arquivos voltaram") + " a seguir as configurações da impressão.");
+        }
+
+        /// <summary>The paper chosen in the panel, with the margins the printer cannot print on, portrait.</summary>
+        private PreviewPaper BasePreviewPaper()
+        {
+            var paper = new PreviewPaper { Left = 12f, Top = 12f, Right = 12f, Bottom = 12f };
+            if (_devMode == null || string.IsNullOrEmpty(_printerName))
+                return paper;
+            try
+            {
+                DevMode mode = _devMode.Clone();
+                ApplyCombosToDevMode(mode);
+                mode.Orientation = DevMode.DMORIENT_PORTRAIT;
+                float width, height, left, top, right, bottom;
+                if (PrinterService.TryGetSheet(_printerName, mode, out width, out height, out left, out top, out right, out bottom))
+                {
+                    if (width > height)
+                    {
+                        // A driver that reports the sheet lying down: stand it up.
+                        float swap = width; width = height; height = swap;
+                        float l = left; left = top; top = right; right = bottom; bottom = l;
+                    }
+
+                    paper.Width = width;
+                    paper.Height = height;
+                    paper.Left = left;
+                    paper.Top = top;
+                    paper.Right = right;
+                    paper.Bottom = bottom;
+                }
+
+                if (_caps != null)
+                {
+                    PaperInfo info = _caps.Papers.Find(p => p.Id == mode.PaperSize);
+                    if (info != null)
+                        paper.Name = info.Name;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Falha ao medir a folha para a prévia", ex);
+            }
+
+            return paper;
+        }
+
+        /// <summary>With "Automático" paper, the printer paper of the size of the page, as the print will do.</summary>
+        private PreviewPaper PreviewPaperFor(PreviewPaper basePaper, float pageWidth, float pageHeight)
+        {
+            if (SelectedValue(_paperCombo, 0) != AutoPaperValue || _caps == null || _devMode == null)
+                return basePaper;
+            PaperInfo match = PrinterService.FindMatchingPaper(_caps.Papers, pageWidth, pageHeight, _devMode.PaperSize);
+            if (match == null || match.Width <= 0 || match.Height <= 0)
+                return basePaper;
+            return new PreviewPaper
+            {
+                Name = match.Name,
+                Width = Math.Min(match.Width, match.Height) * 72f / 254f,
+                Height = Math.Max(match.Width, match.Height) * 72f / 254f,
+                Left = basePaper.Left,
+                Top = basePaper.Top,
+                Right = basePaper.Right,
+                Bottom = basePaper.Bottom,
+            };
+        }
+
+        private static string StatusText(PrintItem item)
         {
             switch (item.State)
             {
                 case ItemState.Reading: return "Lendo...";
+                case ItemState.Converting: return item.ConversionStarted ? "Convertendo para PDF..." : "Aguardando a conversão";
                 case ItemState.Ready: return "Pronto";
                 case ItemState.NeedsPassword: return "Senha: " + item.Message;
                 case ItemState.Invalid: return "Erro: " + item.Message;
@@ -1266,11 +1478,12 @@ namespace MultiPrint.UI
             }
         }
 
-        private static Color StatusColor(PdfItem item)
+        private static Color StatusColor(PrintItem item)
         {
             switch (item.State)
             {
                 case ItemState.Reading:
+                case ItemState.Converting:
                 case ItemState.Waiting:
                 case ItemState.Canceled:
                     return Ui.MutedText;
@@ -1314,24 +1527,36 @@ namespace MultiPrint.UI
             }
 
             PageRange range = CurrentRange();
-            long pages = 0;
-            int reading = 0, problems = 0;
-            foreach (PdfItem item in _items)
+            int copies = (int)_copies.Value;
+            long pages = 0, withCopies = 0;
+            int reading = 0, converting = 0, problems = 0;
+            bool ownCopies = false;
+            foreach (PrintItem item in _items)
             {
                 if (item.State == ItemState.Reading)
                     reading++;
+                else if (item.State == ItemState.Converting)
+                    converting++;
                 else if (item.State == ItemState.Invalid || item.State == ItemState.NeedsPassword)
                     problems++;
                 if (item.PageCount > 0 && item.IsUsable)
-                    pages += range != null ? range.CountPages(item.PageCount) : item.PageCount;
+                {
+                    long count = range != null ? range.CountPages(item.PageCount) : item.PageCount;
+                    pages += count;
+                    withCopies += count * (item.Copies ?? copies);
+                    ownCopies |= item.Copies.HasValue && item.Copies.Value != copies;
+                }
             }
 
-            int copies = (int)_copies.Value;
             string text = Ui.Plural(_items.Count, "arquivo", "arquivos") + "  ·  " + pages.ToString("N0") + (pages == 1 ? " página" : " páginas");
-            if (reading > 0)
+            if (converting > 0)
+                text += " (convertendo " + converting.ToString("N0") + ")";
+            else if (reading > 0)
                 text += " (contando...)";
-            if (copies > 1)
-                text += "  ·  " + copies.ToString("N0") + " cópias = " + (pages * copies).ToString("N0") + " páginas";
+            if (ownCopies)
+                text += "  ·  com as cópias: " + withCopies.ToString("N0") + " páginas";
+            else if (copies > 1)
+                text += "  ·  " + copies.ToString("N0") + " cópias = " + withCopies.ToString("N0") + " páginas";
             if (problems > 0)
                 text += "  ·  " + Ui.Plural(problems, "com problema", "com problema");
             _summaryLabel.Text = text;
@@ -1368,6 +1593,7 @@ namespace MultiPrint.UI
             _upButton.Enabled = !busy && hasSelection;
             _downButton.Enabled = !busy && hasSelection;
             _sortButton.Enabled = !busy && _items.Count > 1;
+            _fileSettingsButton.Enabled = !busy && hasSelection;
             _optionsButton.Enabled = !busy;
             _settingsTable.Enabled = !busy;
             _printButton.Enabled = !busy && hasItems && _printerReady;
@@ -1599,7 +1825,7 @@ namespace MultiPrint.UI
 
                 // Paper
                 _paperCombo.Items.Clear();
-                _paperCombo.Items.Add(new Choice("Automático (pelo tamanho do PDF)", AutoPaperValue));
+                _paperCombo.Items.Add(new Choice("Automático (pelo tamanho da página)", AutoPaperValue));
                 foreach (PaperInfo paper in _caps.Papers)
                     _paperCombo.Items.Add(new Choice(PaperLabel(paper), paper.Id));
                 if (_settings.GetBool("Paper.Auto", false) && _caps.Papers.Count > 0)
@@ -1795,9 +2021,32 @@ namespace MultiPrint.UI
                 }
             }
 
-            var toPrint = new List<PdfItem>();
+            // Word, Excel and PowerPoint files still on their way to PDF: wait for them (or give up).
+            var preparing = new List<PrintItem>();
+            foreach (PrintItem item in _items)
+            {
+                if (item.IsPreparing)
+                    preparing.Add(item);
+            }
+
+            if (preparing.Count > 0)
+            {
+                using (var form = new PrepareForm(preparing))
+                {
+                    if (form.ShowDialog(this) != DialogResult.OK)
+                    {
+                        SetStatus("Impressão não iniciada: os documentos continuam sendo convertidos.");
+                        return;
+                    }
+                }
+
+                RefreshList();
+                UpdateSummary();
+            }
+
+            var toPrint = new List<PrintItem>();
             var skipped = new List<string>();
-            foreach (PdfItem item in _items)
+            foreach (PrintItem item in _items)
             {
                 if (item.IsUsable)
                     toPrint.Add(item);
@@ -1838,9 +2087,18 @@ namespace MultiPrint.UI
                 Collate = _collate.Checked,
             };
 
-            foreach (PdfItem item in toPrint)
+            foreach (PrintItem item in toPrint)
             {
-                request.Items.Add(new PrintJobItem { Path = item.Path, Password = item.Password, DisplayName = item.Name });
+                request.Items.Add(new PrintJobItem
+                {
+                    Path = item.PrintPath,
+                    Kind = item.PrintKind,
+                    Password = item.Password,
+                    DisplayName = item.Name,
+                    Orientation = item.Orientation,
+                    Scale = item.Scale,
+                    Copies = item.Copies,
+                });
                 item.State = ItemState.Waiting;
                 item.Message = null;
                 item.PagesPrinted = 0;
@@ -1853,12 +2111,13 @@ namespace MultiPrint.UI
 
             try
             {
-                Pdfium.EnsureInitialized();
+                if (toPrint.Exists(item => item.PrintKind == FileKind.Pdf))
+                    Pdfium.EnsureInitialized();
             }
             catch (Exception ex)
             {
                 MessageBox.Show(this, ex.Message, "MultiPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                foreach (PdfItem item in toPrint)
+                foreach (PrintItem item in toPrint)
                     item.State = ItemState.Ready;
                 return;
             }
@@ -1881,22 +2140,29 @@ namespace MultiPrint.UI
         }
 
         /// <summary>Shows the summary before printing; false when the user gives up.</summary>
-        private bool ConfirmPrinting(List<PdfItem> toPrint, List<string> skipped, PageRange range, int copies)
+        private bool ConfirmPrinting(List<PrintItem> toPrint, List<string> skipped, PageRange range, int copies)
         {
             var summary = new PrintSummary
             {
                 Files = toPrint.Count,
                 Copies = copies,
+                MinCopies = int.MaxValue,
                 Collate = _collate.Checked,
                 PrinterName = _printerName,
             };
 
-            foreach (PdfItem item in toPrint)
+            int own = 0;
+            foreach (PrintItem item in toPrint)
             {
                 if (item.PageCount >= 0)
                     summary.Pages += range.CountPages(item.PageCount);
                 else
                     summary.PagesUnknown = true;
+                int fileCopies = item.Copies ?? copies;
+                summary.MinCopies = Math.Min(summary.MinCopies, fileCopies);
+                summary.MaxCopies = Math.Max(summary.MaxCopies, fileCopies);
+                if (item.HasOwnSettings)
+                    own++;
             }
 
             if (!range.IsAll)
@@ -1904,6 +2170,8 @@ namespace MultiPrint.UI
             summary.Settings.Add(new KeyValuePair<string, string>("Papel", _paperCombo.Text));
             summary.Settings.Add(new KeyValuePair<string, string>("Frente e verso", _duplexCombo.Text));
             summary.Settings.Add(new KeyValuePair<string, string>("Cor", _colorCombo.Text));
+            if (own > 0)
+                summary.Settings.Add(new KeyValuePair<string, string>("Ajustes próprios", Ui.Plural(own, "arquivo", "arquivos") + " (veja a coluna \"Ajustes\")"));
             summary.Skipped.AddRange(skipped);
 
             using (var form = new ConfirmPrintForm(summary))
@@ -1950,7 +2218,7 @@ namespace MultiPrint.UI
                 return;
             double done = 0;
             int finished = 0;
-            foreach (PdfItem item in _printingItems)
+            foreach (PrintItem item in _printingItems)
             {
                 switch (item.State)
                 {
@@ -1974,7 +2242,7 @@ namespace MultiPrint.UI
                 return;
             if (index >= 0 && index < _printingItems.Count)
             {
-                PdfItem current = _printingItems[index];
+                PrintItem current = _printingItems[index];
                 string text = "Imprimindo " + (index + 1).ToString("N0") + " de " + _printingItems.Count.ToString("N0") + ": " + current.Name;
                 if (current.PrintProgressTotal > 0)
                     text += " - página " + Math.Min(current.PrintProgressDone + 1, current.PrintProgressTotal).ToString("N0") + " de " + current.PrintProgressTotal.ToString("N0");
@@ -1984,7 +2252,7 @@ namespace MultiPrint.UI
 
         private void OnPrintCompleted()
         {
-            List<PdfItem> items = _printingItems ?? new List<PdfItem>();
+            List<PrintItem> items = _printingItems ?? new List<PrintItem>();
             bool canceled = _engine != null && _engine.CancelRequested;
             _printThread = null;
             _engine = null;
@@ -1997,7 +2265,7 @@ namespace MultiPrint.UI
             int ok = 0, warnings = 0, failed = 0, canceledCount = 0;
             long pages = 0;
             var problems = new List<string>();
-            foreach (PdfItem item in items)
+            foreach (PrintItem item in items)
             {
                 switch (item.State)
                 {
@@ -2050,11 +2318,11 @@ namespace MultiPrint.UI
 
         void IPrintObserver.ItemStarted(int item)
         {
-            List<PdfItem> items = _printingItems;
+            List<PrintItem> items = _printingItems;
             if (items == null || item < 0 || item >= items.Count)
                 return;
             _printingIndex = item;
-            PdfItem pdf = items[item];
+            PrintItem pdf = items[item];
             pdf.PrintProgressDone = 0;
             pdf.PrintProgressTotal = 0;
             pdf.State = ItemState.Printing;
@@ -2063,10 +2331,10 @@ namespace MultiPrint.UI
 
         void IPrintObserver.PageProgress(int item, int done, int total)
         {
-            List<PdfItem> items = _printingItems;
+            List<PrintItem> items = _printingItems;
             if (items == null || item < 0 || item >= items.Count)
                 return;
-            PdfItem pdf = items[item];
+            PrintItem pdf = items[item];
             pdf.PrintProgressTotal = total;
             pdf.PrintProgressDone = done;
             _listDirty = true;
@@ -2074,10 +2342,10 @@ namespace MultiPrint.UI
 
         void IPrintObserver.ItemFinished(int item, int pagesPrinted, string error, bool canceled)
         {
-            List<PdfItem> items = _printingItems;
+            List<PrintItem> items = _printingItems;
             if (items == null || item < 0 || item >= items.Count)
                 return;
-            PdfItem pdf = items[item];
+            PrintItem pdf = items[item];
             pdf.PagesPrinted = pagesPrinted;
             pdf.Message = error;
             if (canceled)
@@ -2105,6 +2373,12 @@ namespace MultiPrint.UI
         private void ShowAbout()
         {
             using (var form = new AboutForm())
+                form.ShowDialog(this);
+        }
+
+        private void ShowDonation()
+        {
+            using (var form = new DonationForm())
                 form.ShowDialog(this);
         }
 

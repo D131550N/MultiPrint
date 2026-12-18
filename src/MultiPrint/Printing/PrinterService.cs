@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using MultiPrint.Core;
 using MultiPrint.Native;
 
 namespace MultiPrint.Printing
@@ -324,6 +325,46 @@ namespace MultiPrint.Printing
         /// picking a "close" size (Legal, envelopes...) would make the printer stop and ask for paper that is
         /// not loaded. preferredId wins ties (e.g. "A4" and "A4 sem margens").
         /// </summary>
+        /// <summary>
+        /// Size of the sheet and the margins the printer cannot print on, in points, for these settings (asked to the
+        /// driver with an information context, nothing is printed). False when the driver does not answer.
+        /// </summary>
+        public static bool TryGetSheet(string printerName, DevMode mode, out float width, out float height,
+            out float left, out float top, out float right, out float bottom)
+        {
+            width = height = left = top = right = bottom = 0;
+            IntPtr dm = mode.ToHGlobal();
+            IntPtr ic = IntPtr.Zero;
+            try
+            {
+                ic = NativeMethods.CreateICW("WINSPOOL", printerName, null, dm);
+                if (ic == IntPtr.Zero)
+                    return false;
+                float dpiX = NativeMethods.GetDeviceCaps(ic, NativeMethods.LOGPIXELSX);
+                float dpiY = NativeMethods.GetDeviceCaps(ic, NativeMethods.LOGPIXELSY);
+                if (dpiX <= 0 || dpiY <= 0)
+                    return false;
+                width = NativeMethods.GetDeviceCaps(ic, NativeMethods.PHYSICALWIDTH) * 72f / dpiX;
+                height = NativeMethods.GetDeviceCaps(ic, NativeMethods.PHYSICALHEIGHT) * 72f / dpiY;
+                left = NativeMethods.GetDeviceCaps(ic, NativeMethods.PHYSICALOFFSETX) * 72f / dpiX;
+                top = NativeMethods.GetDeviceCaps(ic, NativeMethods.PHYSICALOFFSETY) * 72f / dpiY;
+                right = Math.Max(0, width - left - NativeMethods.GetDeviceCaps(ic, NativeMethods.HORZRES) * 72f / dpiX);
+                bottom = Math.Max(0, height - top - NativeMethods.GetDeviceCaps(ic, NativeMethods.VERTRES) * 72f / dpiY);
+                return width > 0 && height > 0;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Falha ao medir a folha de " + printerName, ex);
+                return false;
+            }
+            finally
+            {
+                if (ic != IntPtr.Zero)
+                    NativeMethods.DeleteDC(ic);
+                Marshal.FreeHGlobal(dm);
+            }
+        }
+
         public static PaperInfo FindMatchingPaper(IList<PaperInfo> papers, float widthPt, float heightPt, short preferredId)
         {
             if (papers == null || papers.Count == 0 || widthPt <= 0 || heightPt <= 0)

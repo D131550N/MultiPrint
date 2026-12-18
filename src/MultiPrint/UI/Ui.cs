@@ -226,6 +226,9 @@ namespace MultiPrint.UI
         /// <summary>Drawn before the text while the button is disabled.</summary>
         public Image DisabledImage { get; set; }
 
+        /// <summary>Cream with brown text instead of the blue: a quieter button beside the main one ("Doe um café").</summary>
+        public bool Soft { get; set; }
+
         protected override void OnMouseEnter(EventArgs e)
         {
             _hover = true;
@@ -285,15 +288,35 @@ namespace MultiPrint.UI
             g.Clear(BackgroundColor());
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            Color fill = !Enabled ? Color.FromArgb(228, 231, 236)
-                : _pressed ? Color.FromArgb(16, 60, 140)
-                : _hover ? Ui.AccentDark
-                : Ui.Accent;
-            Color text = Enabled ? Color.White : Color.FromArgb(128, 135, 146);
+            Color fill, text, border = Color.Empty;
+            if (Soft)
+            {
+                fill = !Enabled ? Color.FromArgb(244, 245, 247)
+                    : _pressed ? Color.FromArgb(244, 221, 192)
+                    : _hover ? Color.FromArgb(250, 235, 214)
+                    : Color.FromArgb(255, 247, 236);
+                border = Enabled ? Color.FromArgb(230, 196, 154) : Ui.Border;
+                text = Enabled ? Icons.Coffee : Color.FromArgb(128, 135, 146);
+            }
+            else
+            {
+                fill = !Enabled ? Color.FromArgb(228, 231, 236)
+                    : _pressed ? Color.FromArgb(16, 60, 140)
+                    : _hover ? Ui.AccentDark
+                    : Ui.Accent;
+                text = Enabled ? Color.White : Color.FromArgb(128, 135, 146);
+            }
 
             using (GraphicsPath path = Ui.RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), Ui.S(6)))
             using (var brush = new SolidBrush(fill))
+            {
                 g.FillPath(brush, path);
+                if (border != Color.Empty)
+                {
+                    using (var pen = new Pen(border))
+                        g.DrawPath(pen, path);
+                }
+            }
 
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
             Image image = Enabled ? EnabledImage : DisabledImage;

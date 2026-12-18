@@ -58,8 +58,11 @@ namespace MultiPrint.SmokeTest
             try
             {
                 TestPageRange();
-                TestFileCollector(pdfDir);
+                TestFileCollector(pdfDir, outDir);
                 TestPdfium(pdfDir, outDir);
+                string formats = TestFormats(outDir);
+                TestLayout();
+                TestPix(outDir);
                 if (noPrinter)
                 {
                     Console.WriteLine("Impressão: PULADA (--no-printer)");
@@ -68,7 +71,10 @@ namespace MultiPrint.SmokeTest
                 {
                     printer = TestPrinters(printer);
                     if (printer != null)
+                    {
                         TestPrinting(pdfDir, outDir, printer, spool);
+                        TestFormatPrinting(pdfDir, formats, outDir, printer);
+                    }
                 }
             }
             catch (Exception ex)
@@ -114,18 +120,295 @@ namespace MultiPrint.SmokeTest
 
         // ------------------------------------------------------------------ files
 
-        private static void TestFileCollector(string pdfDir)
+        private static void TestFileCollector(string pdfDir, string outDir)
         {
             Console.WriteLine("Coleta de arquivos");
-            FileCollector.Result flat = FileCollector.Collect(new[] { pdfDir }, false, true, () => false);
-            FileCollector.Result deep = FileCollector.Collect(new[] { pdfDir }, true, true, () => false);
+            var pdfOnly = new[] { FileKind.Pdf };
+            FileCollector.Result flat = FileCollector.Collect(new[] { pdfDir }, false, true, pdfOnly, () => false);
+            FileCollector.Result deep = FileCollector.Collect(new[] { pdfDir }, true, true, pdfOnly, () => false);
+            FileCollector.Result all = FileCollector.Collect(new[] { pdfDir }, false, true, FileCollector.AllKinds, () => false);
             Check(flat.Files.Count == 9, "pasta sem subpastas: 9 PDFs (achou " + flat.Files.Count + ")");
             Check(deep.Files.Count == 10, "pasta com subpastas: 10 PDFs (achou " + deep.Files.Count + ")");
+            Check(all.Files.Count == 10, "pasta com todos os formatos: 9 PDFs + 1 texto (achou " + all.Files.Count + ")");
             Check(Path.GetFileName(deep.Files[0]).StartsWith("01"), "ordem natural começa por 01");
 
+            string odd = Path.Combine(outDir, "desconhecido.xyz");
+            File.WriteAllText(odd, "?");
             string single = Path.Combine(pdfDir, "01 - A4 retrato.pdf");
-            FileCollector.Result mixed = FileCollector.Collect(new[] { single, Path.Combine(pdfDir, "leia-me.txt"), single }, true, true, () => false);
-            Check(mixed.Files.Count == 1 && mixed.Ignored == 1, "arquivo repetido e não-PDF (arquivos=" + mixed.Files.Count + ", ignorados=" + mixed.Ignored + ")");
+            FileCollector.Result mixed = FileCollector.Collect(new[] { single, Path.Combine(pdfDir, "leia-me.txt"), single, odd }, true, true, pdfOnly, () => false);
+            Check(mixed.Files.Count == 2 && mixed.Ignored == 1, "arquivos escolhidos: repetido, texto e formato desconhecido (arquivos=" + mixed.Files.Count + ", ignorados=" + mixed.Ignored + ")");
+
+            // Office keeps "~$name.docx" next to an open document: never a file to print.
+            string office = Path.Combine(outDir, "office");
+            Directory.CreateDirectory(office);
+            File.WriteAllText(Path.Combine(office, "relatorio.docx"), "x");
+            File.WriteAllText(Path.Combine(office, "~$relatorio.docx"), "x");
+            FileCollector.Result documents = FileCollector.Collect(new[] { office }, false, true, new[] { FileKind.Document }, () => false);
+            Check(documents.Files.Count == 1 && Path.GetFileName(documents.Files[0]) == "relatorio.docx", "arquivo de bloqueio do Office (~$) fica de fora");
+        }
+
+        // ------------------------------------------------------------------ pictures and text
+
+        /// <summary>Creates sample pictures and text files, checks how they are read and draws previews of them.</summary>
+        private static string TestFormats(string outDir)
+        {
+            Console.WriteLine("Imagens e texto");
+            string dir = Path.Combine(outDir, "formatos");
+            Directory.CreateDirectory(dir);
+            MakeSamples(dir);
+
+            ExpectPages(dir, "foto-exif-6.jpg", FileKind.Image, 1);
+            ExpectPages(dir, "retrato-transparente.png", FileKind.Image, 1);
+            ExpectPages(dir, "tres-paginas.tif", FileKind.Image, 3);
+            ExpectPages(dir, "paisagem.bmp", FileKind.Image, 1);
+            ExpectPages(dir, "texto.txt", FileKind.Text, 3);
+
+            // Wine's GDI+ does not read EXIF tags; Windows does.
+            bool exif;
+            using (Image raw = Image.FromFile(Path.Combine(dir, "foto-exif-6.jpg")))
+                exif = Array.IndexOf(raw.PropertyIdList, 0x0112) >= 0;
+            using (PrintableDocument doc = PrintableDocument.Open(Path.Combine(dir, "foto-exif-6.jpg"), FileKind.Image, null))
+            using (PrintablePage page = doc.LoadPage(0))
+            {
+                if (exif)
+                    Check(page.Width < page.Height, "foto deitada pelo celular (EXIF 6) fica em pé: " + page.Width + " x " + page.Height + " pt");
+                else
+                    Console.WriteLine("  --    o GDI+ deste sistema não lê EXIF: teste da foto girada ignorado");
+            }
+
+            ExpectError(Path.Combine(dir, "vazio.txt"), FileKind.Text);
+            ExpectError(Path.Combine(dir, "quebrada.jpg"), FileKind.Image);
+
+            // Previews (the list's "Ajustes do arquivo"): every kind drawn on a bitmap.
+            foreach (string name in new[] { "foto-exif-6.jpg", "retrato-transparente.png", "tres-paginas.tif", "texto.txt" })
+            {
+                FileKind kind = FileTypes.KindOf(name);
+                using (PrintableDocument doc = PrintableDocument.Open(Path.Combine(dir, name), kind, null))
+                using (PrintablePage page = doc.LoadPage(doc.PageCount - 1))
+                using (Bitmap thumbnail = PageThumbnail.Render(page, 300))
+                {
+                    thumbnail.Save(Path.Combine(outDir, "previa-" + Path.GetFileNameWithoutExtension(name) + ".png"), ImageFormat.Png);
+                    Check(Math.Max(thumbnail.Width, thumbnail.Height) == 300, "prévia de " + name + ": " + thumbnail.Width + " x " + thumbnail.Height);
+                }
+            }
+
+            return dir;
+        }
+
+        private static void ExpectPages(string dir, string name, FileKind kind, int pages)
+        {
+            Check(FileTypes.KindOf(name) == kind, name + ": tipo " + FileTypes.KindOf(name));
+            try
+            {
+                using (PrintableDocument doc = PrintableDocument.Open(Path.Combine(dir, name), kind, null))
+                    Check(doc.PageCount == pages, name + ": " + doc.PageCount + " página(s), esperado " + pages);
+            }
+            catch (Exception ex)
+            {
+                Check(false, name + ": " + ex.Message);
+            }
+        }
+
+        private static void ExpectError(string path, FileKind kind)
+        {
+            try
+            {
+                using (PrintableDocument.Open(path, kind, null)) { }
+                Check(false, Path.GetFileName(path) + " deveria dar erro");
+            }
+            catch (DocumentException ex)
+            {
+                Check(true, Path.GetFileName(path) + ": " + ex.Message);
+            }
+        }
+
+        private static void MakeSamples(string dir)
+        {
+            // A landscape photo stored lying down, as phones do: EXIF orientation 6 (turn 90° to the right to view).
+            using (var photo = new Bitmap(1600, 1200))
+            {
+                using (Graphics g = Graphics.FromImage(photo))
+                {
+                    g.Clear(Color.FromArgb(120, 180, 240));
+                    g.FillRectangle(Brushes.ForestGreen, 0, 0, 400, 1200); // the ground, on the left of the stored picture
+                    g.FillEllipse(Brushes.Gold, 1250, 900, 220, 220);
+                    using (var font = new Font(FontFamily.GenericSansSerif, 90, FontStyle.Bold))
+                        g.DrawString("EXIF 6", font, Brushes.Black, 700, 500);
+                }
+
+                SaveJpegWithOrientation(photo, Path.Combine(dir, "foto-exif-6.jpg"), 6);
+            }
+
+            // A transparent picture: the transparent part prints white.
+            using (var picture = new Bitmap(600, 900, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(picture))
+                {
+                    g.Clear(Color.Transparent);
+                    g.FillEllipse(Brushes.Crimson, 100, 250, 400, 400);
+                }
+
+                picture.Save(Path.Combine(dir, "retrato-transparente.png"), ImageFormat.Png);
+            }
+
+            using (var landscape = new Bitmap(1200, 700))
+            {
+                using (Graphics g = Graphics.FromImage(landscape))
+                {
+                    g.Clear(Color.White);
+                    g.FillRectangle(Brushes.SteelBlue, 0, 0, 1200, 120);
+                    g.DrawRectangle(new Pen(Color.Black, 12), 6, 6, 1188, 688);
+                }
+
+                landscape.Save(Path.Combine(dir, "paisagem.bmp"), ImageFormat.Bmp);
+            }
+
+            SaveTiff(Path.Combine(dir, "tres-paginas.tif"), 3);
+
+            File.WriteAllText(Path.Combine(dir, "texto.txt"),
+                "Página um: acentuação ção ã é ü\r\n\tcom tabulação\r\n" + new string('x', 300) + "\r\n\fPágina dois\r\n\fPágina três\r\n",
+                new System.Text.UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(dir, "vazio.txt"), string.Empty);
+            File.WriteAllBytes(Path.Combine(dir, "quebrada.jpg"), new byte[] { 0xFF, 0xD8, 0xFF, 0x00, 1, 2, 3, 4, 5 });
+        }
+
+        /// <summary>Saves a JPEG and adds an EXIF block with the orientation tag (0x0112) right after the JFIF header.</summary>
+        private static void SaveJpegWithOrientation(Bitmap bitmap, string path, short orientation)
+        {
+            byte[] jpeg;
+            using (var memory = new MemoryStream())
+            {
+                bitmap.Save(memory, ImageFormat.Jpeg);
+                jpeg = memory.ToArray();
+            }
+
+            byte[] exif =
+            {
+                0xFF, 0xE1, 0x00, 0x22, (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0, 0,
+                (byte)'M', (byte)'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08, // big-endian TIFF header, first IFD at 8
+                0x00, 0x01, // one entry
+                0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, (byte)(orientation >> 8), (byte)orientation, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, // no next IFD
+            };
+            int at = 2;
+            if (jpeg.Length > 6 && jpeg[2] == 0xFF && jpeg[3] == 0xE0)
+                at = 4 + ((jpeg[4] << 8) | jpeg[5]); // after the JFIF block
+            using (var file = File.Create(path))
+            {
+                file.Write(jpeg, 0, at);
+                file.Write(exif, 0, exif.Length);
+                file.Write(jpeg, at, jpeg.Length - at);
+            }
+        }
+
+        private static void SaveTiff(string path, int pages)
+        {
+            ImageCodecInfo codec = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/tiff");
+            var frames = new List<Bitmap>();
+            try
+            {
+                for (int i = 0; i < pages; i++)
+                {
+                    var frame = new Bitmap(850, 1100);
+                    using (Graphics g = Graphics.FromImage(frame))
+                    using (var font = new Font(FontFamily.GenericSansSerif, 200, FontStyle.Bold))
+                    {
+                        g.Clear(Color.White);
+                        g.DrawRectangle(Pens.Black, 10, 10, 830, 1080);
+                        g.DrawString((i + 1).ToString(), font, Brushes.DarkBlue, 250, 350);
+                    }
+
+                    frames.Add(frame);
+                }
+
+                using (var parameters = new EncoderParameters(1))
+                {
+                    parameters.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.MultiFrame);
+                    frames[0].Save(path, codec, parameters);
+                    parameters.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.FrameDimensionPage);
+                    for (int i = 1; i < frames.Count; i++)
+                        frames[0].SaveAdd(frames[i], parameters);
+                    parameters.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.Flush);
+                    frames[0].SaveAdd(parameters);
+                }
+            }
+            finally
+            {
+                foreach (Bitmap frame in frames)
+                    frame.Dispose();
+            }
+        }
+
+        // ------------------------------------------------------------------ "Doe um café"
+
+        private static void TestPix(string outDir)
+        {
+            Console.WriteLine("Pix do \"Doe um café\"");
+            string payload = MultiPrint.UI.PixCode.Payload;
+            Check(payload.EndsWith(Crc16(payload.Substring(0, payload.Length - 4))), "código Pix com o CRC certo");
+
+            // Every field is id (2 digits), length (2 digits) and value, up to the CRC.
+            var fields = new Dictionary<string, string>();
+            int at = 0;
+            bool parsed = true;
+            while (at < payload.Length)
+            {
+                int length;
+                if (at + 4 > payload.Length || !int.TryParse(payload.Substring(at + 2, 2), out length) || at + 4 + length > payload.Length)
+                {
+                    parsed = false;
+                    break;
+                }
+
+                fields[payload.Substring(at, 2)] = payload.Substring(at + 4, length);
+                at += 4 + length;
+            }
+
+            Check(parsed && fields.ContainsKey("63") && !fields.ContainsKey("54"), "campos do BR Code, sem valor fixo");
+            Check(parsed && fields.ContainsKey("26") && fields["26"].Contains("br.gov.bcb.pix") && fields["26"].Contains(MultiPrint.UI.PixCode.Key) &&
+                  fields["26"].Contains(MultiPrint.UI.PixCode.Message), "chave e mensagem \"" + MultiPrint.UI.PixCode.Message + "\"");
+            Check(MultiPrint.UI.PixCode.Rows.Length == MultiPrint.UI.PixCode.Size, "QR Code com " + MultiPrint.UI.PixCode.Size + " linhas");
+
+            using (var qr = new MultiPrint.UI.QrCodeBox(MultiPrint.UI.PixCode.Rows, MultiPrint.UI.PixCode.Size, 6))
+            using (var bitmap = new Bitmap(qr.Width, qr.Height))
+            {
+                qr.DrawToBitmap(bitmap, new Rectangle(Point.Empty, qr.Size));
+                bitmap.Save(Path.Combine(outDir, "pix-qr.png"), ImageFormat.Png);
+                // The three finder squares are dark in the middle and light around; the quiet zone is light.
+                int size = MultiPrint.UI.PixCode.Size;
+                int origin = (qr.Width - (size + 8) * 6) / 2 + 4 * 6;
+                Func<int, int, bool> dark = (x, y) => bitmap.GetPixel(origin + x * 6 + 3, origin + y * 6 + 3).GetBrightness() < 0.5f;
+                Check(dark(3, 3) && !dark(7, 7) && dark(size - 4, 3) && dark(3, size - 4) && !dark(-2, -2) && !dark(size + 1, size + 1),
+                    "QR Code desenhado em pix-qr.png (" + qr.Width + " px)");
+            }
+        }
+
+        private static string Crc16(string text)
+        {
+            int crc = 0xFFFF;
+            foreach (char c in text)
+            {
+                crc ^= c << 8;
+                for (int i = 0; i < 8; i++)
+                    crc = ((crc & 0x8000) != 0 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xFFFF;
+            }
+
+            return crc.ToString("X4");
+        }
+
+        // ------------------------------------------------------------------ layout
+
+        private static void TestLayout()
+        {
+            Console.WriteLine("Posição na folha");
+            // A 600 x 800 printable area at 72 dpi (1 pixel = 1 point) with no margins.
+            var device = new DeviceMetrics { DpiX = 72, DpiY = 72, PrintableWidth = 600, PrintableHeight = 800, PhysicalWidth = 600, PhysicalHeight = 800 };
+            Placement fit = PageLayout.Compute(400, 300, device, ScaleMode.Fit, false);
+            Check(fit.Width == 600 && fit.Height == 450 && fit.Y == 175, "ajustar: página deitada ocupa a largura (" + fit.Width + " x " + fit.Height + ")");
+            Placement fill = PageLayout.Compute(400, 300, device, ScaleMode.Fill, false);
+            Check(fill.Height == 800 && fill.Width > 600 && fill.X < 0, "preencher: cobre a folha e corta as laterais (" + fill.Width + " x " + fill.Height + ", x=" + fill.X + ")");
+            Placement turned = PageLayout.Compute(400, 300, device, ScaleMode.Fit, true);
+            Check(turned.Rotate == 3 && turned.Height == 800, "automática: página deitada gira na folha em pé");
         }
 
         // ------------------------------------------------------------------ PDFium
@@ -361,6 +644,31 @@ namespace MultiPrint.SmokeTest
             MultiPrint.Native.NativeMethods.EndDoc(hdc);
             MultiPrint.Native.NativeMethods.DeleteDC(hdc);
             Check(File.Exists(outFile), "página de referência GDI (" + dpi + " dpi)");
+        }
+
+        /// <summary>Pictures, text and a PDF in one print, with orientation, size and copies chosen per file.</summary>
+        private static void TestFormatPrinting(string pdfDir, string formats, string outDir, string printer)
+        {
+            Console.WriteLine("Impressão de imagens e texto, com ajustes por arquivo (" + printer + ")");
+            foreach (bool single in new[] { true, false })
+            {
+                PrintRequest r = NewRequest(printer, formats, "foto-exif-6.jpg", "retrato-transparente.png", "tres-paginas.tif", "texto.txt", "paisagem.bmp");
+                r.Items.Add(new PrintJobItem { Path = Path.Combine(pdfDir, "01 - A4 retrato.pdf"), DisplayName = "pdf", Orientation = OrientationMode.Landscape });
+                foreach (PrintJobItem item in r.Items)
+                {
+                    if (item.Kind == FileKind.Pdf && item.DisplayName != "pdf")
+                        item.Kind = FileTypes.KindOf(item.Path);
+                }
+
+                r.Items[0].Scale = ScaleMode.Fill;      // photo: fills the sheet
+                r.Items[0].Copies = 2;
+                r.Items[2].Copies = 3;                  // 3 pages x 3 copies
+                r.Items[4].Orientation = OrientationMode.Portrait; // landscape picture on a standing sheet: smaller
+                r.SingleJob = single;
+                r.Capabilities.MaxCopies = 1;           // copies made by MultiPrint, so they can be counted
+                RunPrint(single ? "um trabalho só" : "um trabalho por arquivo", r, 2 + 1 + 9 + 3 + 1 + 3,
+                    Path.Combine(outDir, single ? "t6-formatos-unico.ps" : "t7-formatos-por-arquivo.ps"));
+            }
         }
 
         private static void TestPrinting(string pdfDir, string outDir, string printer, bool spool)
