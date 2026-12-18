@@ -773,6 +773,7 @@ namespace MultiPrint.UI
         /// <summary>Files from the Explorer context menu (COM drop target). May be called before the window exists.</summary>
         public void ReceiveShellPaths(string[] paths)
         {
+            Log.Info("Menu de contexto: " + paths.Length + " caminho(s) entregue(s) à janela" + (IsHandleCreated ? string.Empty : " (antes de ela existir)"));
             if (!IsHandleCreated)
             {
                 _pendingPaths.Add(paths);
@@ -933,6 +934,7 @@ namespace MultiPrint.UI
             if (result.FoldersWithErrors > 0)
                 parts.Add(Ui.Plural(result.FoldersWithErrors, "pasta sem acesso", "pastas sem acesso"));
             SetStatus(string.Join(" · ", parts.ToArray()) + ".");
+            Log.Info("Lista: " + added + " adicionado(s), " + duplicates + " repetido(s), " + result.Ignored + " ignorado(s), " + result.FoldersWithErrors + " pasta(s) sem acesso");
 
             if (added > 0)
             {

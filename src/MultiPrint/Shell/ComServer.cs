@@ -78,11 +78,29 @@ namespace MultiPrint.Shell
                     _cookie = 0;
                     Log.Info("CoRegisterClassObject falhou: 0x" + hr.ToString("X8"));
                 }
+                else
+                {
+                    Log.Info("Servidor do menu de contexto pronto " + SinceStart() + " depois do início");
+                }
             }
             catch (Exception ex)
             {
                 _cookie = 0;
                 Log.Error("Falha ao registrar o servidor COM", ex);
+            }
+        }
+
+        /// <summary>"1,2 s": time since this process started, for the log.</summary>
+        internal static string SinceStart()
+        {
+            try
+            {
+                TimeSpan elapsed = DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime;
+                return elapsed.TotalSeconds.ToString("0.0") + " s";
+            }
+            catch (Exception)
+            {
+                return "?";
             }
         }
 
@@ -99,6 +117,14 @@ namespace MultiPrint.Shell
             Action<string[]> handler = FilesReceived;
             if (handler != null && files != null && files.Length > 0)
                 handler(files);
+        }
+
+        /// <summary>"0x80004005 Unspecified error": HRESULT and message of a COM failure, for the log.</summary>
+        internal static string Describe(Exception ex)
+        {
+            if (ex == null)
+                return "?";
+            return "0x" + Marshal.GetHRForException(ex).ToString("X8") + " " + ex.Message;
         }
 
         /// <summary>Reads CF_HDROP, or the shell ID list when CF_HDROP is not offered.</summary>
@@ -131,8 +157,9 @@ namespace MultiPrint.Shell
             {
                 data.GetData(ref format, out medium);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log.Info("Menu de contexto: CF_HDROP indisponível (" + Describe(ex) + ")");
                 return null;
             }
 
@@ -178,8 +205,9 @@ namespace MultiPrint.Shell
             {
                 data.GetData(ref format, out medium);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log.Info("Menu de contexto: lista de itens do Explorador indisponível (" + Describe(ex) + ")");
                 return null;
             }
 
@@ -242,7 +270,9 @@ namespace MultiPrint.Shell
             IntPtr unknown = Marshal.GetIUnknownForObject(target);
             try
             {
-                return Marshal.QueryInterface(unknown, ref riid, out ppvObject);
+                int hr = Marshal.QueryInterface(unknown, ref riid, out ppvObject);
+                Log.Info("Menu de contexto: o Explorador pediu " + riid.ToString("B").ToUpperInvariant() + " (0x" + hr.ToString("X8") + ")");
+                return hr;
             }
             finally
             {
@@ -266,6 +296,7 @@ namespace MultiPrint.Shell
         public int DragEnter(IDataObject pDataObj, int grfKeyState, POINTL pt, ref int pdwEffect)
         {
             // Leave pdwEffect unchanged: the verb accepts whatever Explorer asks for.
+            Log.Info("Menu de contexto: DragEnter (efeito " + pdwEffect + ", teclas " + grfKeyState + ")");
             return S_OK;
         }
 
@@ -276,6 +307,7 @@ namespace MultiPrint.Shell
 
         public int DragLeave()
         {
+            Log.Info("Menu de contexto: DragLeave (o Explorador desistiu de entregar os arquivos)");
             return S_OK;
         }
 

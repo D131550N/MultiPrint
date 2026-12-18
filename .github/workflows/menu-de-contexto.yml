@@ -1,0 +1,73 @@
+# Tests "Imprimir com MultiPrint" in the Explorer context menu on a real Windows desktop:
+# tools/tests/menu-de-contexto.ps1.
+name: Menu do botão direito
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/MultiPrint/**'
+      - 'tools/tests/**'
+      - 'tools/screenshots/Shot.cs'
+      - '.github/workflows/menu-de-contexto.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  menu:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compilar
+        shell: pwsh
+        run: |
+          ./build/fetch-pdfium.ps1
+          dotnet build src/MultiPrint/MultiPrint.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet build tests/MultiPrint.SmokeTest/MultiPrint.SmokeTest.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Arquivos de teste
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --quiet reportlab
+          python tests/make-test-pdfs.py 'C:\Teste\Arquivos'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Testar o menu do botão direito
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          ./tools/tests/menu-de-contexto.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' `
+            -Output "$env:RUNNER_TEMP\menu" -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe
+
+      # Screenshots of each case, as text in the job log (base64 between BEGIN/END lines).
+      - name: Imagens no log
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\menu" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            Write-Output "=====BEGIN $($_.Name)====="
+            for ($i = 0; $i -lt $b.Length; $i += 8000) { Write-Output $b.Substring($i, [Math]::Min(8000, $b.Length - $i)) }
+            Write-Output "=====END $($_.Name)====="
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-do-botao-direito
+          path: ${{ runner.temp }}/menu
+          if-no-files-found: ignore
+          retention-days: 7

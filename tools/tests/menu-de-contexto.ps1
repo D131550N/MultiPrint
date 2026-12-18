@@ -1,0 +1,220 @@
+﻿# Tests "Imprimir com MultiPrint" through the real Windows shell (used by .github/workflows/menu-de-contexto.yml).
+#
+# Windows PowerShell 5.1, on a desktop session:
+#   tools\tests\menu-de-contexto.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Files C:\teste -Output saida
+# (-Files: a folder with at least three PDFs)
+#
+# Each case starts from no MultiPrint running (or from one open window), invokes the verb on files and checks
+# that they arrive in the list. It changes the MultiPrint settings of the current user: meant for build servers.
+param(
+    [Parameter(Mandatory = $true)][string]$App,
+    [Parameter(Mandatory = $true)][string]$Files,
+    [Parameter(Mandatory = $true)][string]$Output,
+    [string]$SmokeTest  # MultiPrint.SmokeTest.exe: also drops the files straight on the COM server, as Explorer would
+)
+
+$ErrorActionPreference = 'Stop'
+$App = (Resolve-Path $App).Path
+$Files = (Resolve-Path $Files).Path
+New-Item -ItemType Directory -Force -Path $Output | Out-Null
+$Output = (Resolve-Path $Output).Path
+
+function Log([string]$Message) { Write-Host ('[{0:HH:mm:ss}] {1}' -f (Get-Date), $Message) }
+
+function Wait-For([scriptblock]$Condition, [int]$Seconds, [string]$What) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        $result = & $Condition
+        if ($result) { return $result }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "Tempo esgotado esperando: $What"
+}
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\screenshots\Shot.cs')))
+[Shot]::Init()
+
+$logFile = Join-Path $env:LOCALAPPDATA 'MultiPrint\MultiPrint.log'
+$clsid = '{EFF368F1-A3B1-468B-9BAF-F7EF89B413C7}'
+
+function Save-Screen([string]$Name) {
+    $size = [Shot]::ScreenSize()
+    [Shot]::CaptureScreen((New-Object Drawing.Rectangle 0, 0, $size.Width, $size.Height), (Join-Path $Output "$Name.png"))
+}
+
+# The lines the MultiPrint log got since $Offset (its length in bytes before the case).
+function New-LogLines([long]$Offset) {
+    if (-not (Test-Path $logFile)) { return '(sem log)' }
+    $bytes = [IO.File]::ReadAllBytes($logFile)
+    if ($Offset -gt $bytes.Length) { $Offset = 0 }
+    return [Text.Encoding]::UTF8.GetString($bytes, [int]$Offset, $bytes.Length - [int]$Offset).TrimEnd()
+}
+
+function Log-Length { if (Test-Path $logFile) { (Get-Item $logFile).Length } else { 0 } }
+
+function Stop-MultiPrint {
+    foreach ($p in @(Get-Process MultiPrint -ErrorAction SilentlyContinue)) {
+        if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [Shot]::Close($p.MainWindowHandle) }
+        if (-not $p.WaitForExit(10000)) { $p.Kill(); $p.WaitForExit(5000) | Out-Null }
+    }
+}
+
+function Start-Window {
+    $process = Start-Process -FilePath $App -PassThru
+    Wait-For { $process.Refresh(); if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $process.MainWindowHandle } } 60 'janela do MultiPrint' | Out-Null
+    Start-Sleep -Seconds 2
+    return $process
+}
+
+# The summary under the list: "3 arquivos · 9 páginas" (or "Nenhum arquivo na lista").
+function Get-Summary([IntPtr]$Window) {
+    $label = [Shot]::Children($Window) | Where-Object { [Shot]::Text($_) -match '^(\d+ arquivos?|Nenhum arquivo)' } | Select-Object -First 1
+    if ($label) { return [Shot]::Text($label) }
+    return $null
+}
+
+$results = New-Object Collections.Generic.List[string]
+
+# Runs one case: $Invoke makes the shell invoke the verb; $Expected files must reach the list.
+function Test-Case([string]$Name, [int]$Expected, [scriptblock]$Invoke, [switch]$AlreadyOpen) {
+    Log "==== $Name"
+    $offset = Log-Length
+    $before = @(Get-Process MultiPrint -ErrorAction SilentlyContinue | ForEach-Object Id)
+    $ok = $false
+    $detail = ''
+    try {
+        & $Invoke
+        $process = Wait-For {
+            Get-Process MultiPrint -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+        } 60 'janela do MultiPrint'
+        $window = $process.MainWindowHandle
+        Log "Janela do processo $($process.Id) (antes: $($before -join ', '))"
+        try {
+            $summary = Wait-For { $s = Get-Summary $window; if ($s -and $s -match "^$Expected arquivos?\b" -and $s -notmatch 'contando') { $s } } 45 "$Expected arquivo(s) na lista"
+            $ok = $true
+            $detail = $summary
+        } catch {
+            $detail = "lista: $(Get-Summary $window)"
+        }
+        Start-Sleep -Milliseconds 500
+        $bounds = [Shot]::Bounds($window)
+        [Shot]::CaptureScreen($bounds, (Join-Path $Output "$Name.png"))
+        $status = [Shot]::Children($window) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ -match 'adicionado|ignorado|Arraste' } | Select-Object -First 1
+        if ($status) { $detail += " | status: $status" }
+    } catch {
+        $detail = $_.Exception.Message
+        Save-Screen "$Name-tela"
+    }
+    $all = @(Get-Process MultiPrint -ErrorAction SilentlyContinue | ForEach-Object Id)
+    Log "Processos do MultiPrint agora: $($all -join ', ')"
+    Log "Log do MultiPrint:`n$(New-LogLines $offset)"
+    $line = "{0}: {1} ({2})" -f $Name, $(if ($ok) { 'OK' } else { 'FALHOU' }), $detail
+    Log $line
+    $script:results.Add($line)
+    if (-not $AlreadyOpen) { Stop-MultiPrint }
+}
+
+# ---------------------------------------------------------------- setup
+Log "Windows $([Environment]::OSVersion.Version); sessão $([Diagnostics.Process]::GetCurrentProcess().SessionId); PowerShell $($PSVersionTable.PSVersion) ($([Threading.Thread]::CurrentThread.ApartmentState))"
+$iniDir = Join-Path $env:APPDATA 'MultiPrint'
+New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
+$ini = @('# MultiPrint - configurações do usuário', 'ConfirmPrint=1', 'Update.Check=0',
+    'Integration.Pdf=1', 'Integration.Folder=1', 'Integration.SendTo=1')
+[IO.File]::WriteAllLines((Join-Path $iniDir 'MultiPrint.ini'), $ini, (New-Object Text.UTF8Encoding $true))
+
+Stop-MultiPrint
+Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
+Log 'Menu de contexto registrado.'
+foreach ($key in @("HKCU\Software\Classes\CLSID\$clsid", "HKLM\Software\Classes\CLSID\$clsid",
+        'HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\MultiPrint', 'HKCU\Software\Classes\AppID\' + $clsid)) {
+    $text = (& reg.exe query $key /s 2>&1 | Out-String).Trim()
+    Log "reg query $key`n$text"
+}
+
+$pdfs = @(Get-ChildItem -Path $Files -Filter *.pdf -File | Sort-Object Name | Select-Object -First 3)
+if ($pdfs.Count -lt 3) { throw "São necessários 3 PDFs em $Files" }
+Log "Arquivos: $(($pdfs | ForEach-Object Name) -join ' | ')"
+$shell = New-Object -ComObject Shell.Application
+$folder = $shell.Namespace($Files)
+
+# ---------------------------------------------------------------- 0. the COM server alone (no shell in between)
+if ($SmokeTest) {
+    $SmokeTest = (Resolve-Path $SmokeTest).Path
+    Test-Case 'com-direto' 3 {
+        $out = & $SmokeTest --com-drop ($pdfs | ForEach-Object FullName) 2>&1 | Out-String
+        Log "Teste COM: $($out.Trim())"
+    }
+}
+
+# ---------------------------------------------------------------- 1. shell verb, one file (shell32 in this process)
+Test-Case 'verbo-um-arquivo' 1 {
+    $folder.ParseName($pdfs[0].Name).InvokeVerb('MultiPrint')
+}
+
+# ---------------------------------------------------------------- 2. Explorer window: select three files, right click, click the item
+$explorerCase = {
+    $folderName = Split-Path $Files -Leaf
+    $explorer = [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1
+    if (-not $explorer) {
+        Start-Process explorer.exe -ArgumentList "`"$Files`""
+        $explorer = Wait-For { [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1 } 30 'Explorador de Arquivos'
+        Start-Sleep -Seconds 2
+    }
+    $screen = [Shot]::ScreenSize()
+    [Shot]::Move($explorer, 40, 40, [Math]::Min(1000, $screen.Width - 80), [Math]::Min(640, $screen.Height - 80))
+    $view = $null
+    foreach ($w in $shell.Windows()) {
+        try { if ($w.Document.Folder.Self.Path -eq $Files) { $view = $w.Document } } catch { }
+    }
+    if (-not $view) { throw 'Janela do Explorador sem a pasta de teste' }
+    try { $view.CurrentViewMode = 4 } catch { }
+    $first = $true
+    foreach ($pdf in $pdfs) {
+        # SVSI_SELECT (1), plus SVSI_DESELECTOTHERS (4) and SVSI_FOCUSED (16) for the first one.
+        $view.SelectItem($view.Folder.ParseName($pdf.Name), $(if ($first) { 1 + 4 + 16 } else { 1 }))
+        $first = $false
+    }
+    Log "Selecionados no Explorador: $($view.SelectedItems().Count)"
+    [Shot]::Activate($explorer)
+    Start-Sleep -Seconds 1
+    $root = [Windows.Automation.AutomationElement]::FromHandle($explorer)
+    $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].BaseName
+    $row = Wait-For {
+        $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
+        if (-not $found) {
+            $condition2 = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].Name
+            $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition2) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
+        }
+        $found
+    } 15 'arquivo na lista do Explorador'
+    $r = $row.Current.BoundingRectangle
+    [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
+    $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
+    Start-Sleep -Milliseconds 800
+    Log "Menu: $([Shot]::MenuItems($menu))"
+    $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
+    if ($entry.Width -le 0) { [Shot]::Keys(0, 0x1B); throw 'Item "Imprimir com MultiPrint" não está no menu' }
+    Save-Screen 'menu-antes-do-clique'
+    [Shot]::LeftClick([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
+}
+Test-Case 'explorador-tres-arquivos' 3 $explorerCase
+
+# ---------------------------------------------------------------- 3. the same, with MultiPrint already open (empty)
+Stop-MultiPrint
+$open = Start-Window
+Log "MultiPrint aberto antes: processo $($open.Id)"
+Test-Case 'explorador-com-janela-aberta' 3 $explorerCase -AlreadyOpen
+Stop-MultiPrint
+
+# ---------------------------------------------------------------- 4. shell verb on three files at once (FolderItems.InvokeVerbEx)
+Test-Case 'verbo-tres-arquivos' 3 {
+    $items = $folder.Items()
+    $items.Filter(0x40, (($pdfs | ForEach-Object Name) -join ';'))  # SHCONTF_NONFOLDERS
+    Log "Itens filtrados: $($items.Count)"
+    $items.InvokeVerbEx('MultiPrint')
+}
+
+Log ("Resultado:`n" + ($results -join "`n"))
+if ($results | Where-Object { $_ -match ': FALHOU' }) { exit 1 }
+exit 0
