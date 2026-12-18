@@ -1,5 +1,5 @@
-﻿MultiPrint - imprime vários PDFs de uma só vez
-==============================================
+﻿MultiPrint - imprime vários arquivos de uma só vez
+==================================================
 
 Windows 7 SP1, 8.1, 10 e 11 (32 bits, 64 bits e ARM64).
 Sem limite de arquivos e sem limite de páginas.
@@ -7,25 +7,39 @@ Não precisa de Adobe Reader nem de outro leitor de PDF: o MultiPrint tem o pró
 leitor de PDF (PDFium, o mesmo usado pelo Google Chrome).
 
 
+FORMATOS
+--------
+PDF ........... Inclusive com senha e com campos de formulário.
+Imagens ....... JPG, PNG, GIF, BMP, TIFF (todas as páginas), EMF e WMF. Fotos tiradas
+                com o celular deitado ou em pé saem na posição certa.
+Textos ........ TXT, LOG e CSV, em letra de tamanho fixo, no papel A4 ou Carta.
+Documentos .... Word (DOC, DOCX, RTF, ODT), Excel (XLS, XLSX, ODS) e PowerPoint
+                (PPT, PPTX, ODP). Precisam do Microsoft Office ou do LibreOffice
+                (gratuito) instalado: o MultiPrint converte cada um para PDF antes de
+                imprimir. No Excel, a planilha larga demais para o papel sai deitada
+                e, se ainda não couber, reduzida para caber na largura.
+
+
 COMO USAR
 ---------
 Pelo Explorador de Arquivos:
-  1. Selecione os PDFs (quantos quiser), clique com o botão direito e escolha
+  1. Selecione os arquivos (quantos quiser), clique com o botão direito e escolha
      "Imprimir com MultiPrint".
      - No Windows 11 o item fica no menu completo: clique em "Mostrar mais opções"
        (ou segure a tecla Shift enquanto clica com o botão direito).
-     - Em uma pasta: botão direito > "Imprimir PDFs com MultiPrint"
-       (pega todos os PDFs da pasta e das subpastas).
-     - Também dá para usar "Enviar para" > "MultiPrint (imprimir PDFs)".
+     - Em uma pasta: botão direito > "Imprimir arquivos com MultiPrint"
+       (pega os PDFs, as imagens e os documentos da pasta e das subpastas; os
+       textos entram se você ligar em "Opções").
+     - Também dá para usar "Enviar para" > "MultiPrint (imprimir arquivos)".
   2. O MultiPrint abre com os arquivos na lista. Escolha a impressora e as
      configurações e clique em "Imprimir".
 
 Pelo programa:
-  - Abra o MultiPrint e arraste os PDFs (ou pastas) para a janela, ou clique em
-    "Adicionar PDFs" / "Adicionar pasta".
+  - Abra o MultiPrint e arraste os arquivos (ou pastas) para a janela, ou clique em
+    "Adicionar arquivos" / "Adicionar pasta".
   - A ordem da lista é a ordem de impressão: use "Subir", "Descer" e "Ordenar".
 
-Se o MultiPrint já estiver aberto, os PDFs escolhidos depois entram na mesma lista.
+Se o MultiPrint já estiver aberto, os arquivos escolhidos depois entram na mesma lista.
 
 
 CONFIGURAÇÕES
@@ -39,14 +53,20 @@ Papel .......... "Automático": cada página sai no papel do mesmo tamanho (A4, 
                  Carta...) se a impressora tiver esse papel; se não tiver, sai no
                  papel padrão da impressora, ajustada a ele. Ou escolha um papel fixo.
 Bandeja ........ De onde sai o papel.
-Orientação ..... "Automática" gira as páginas deitadas para aproveitar o papel.
-Tamanho ........ Ajustar à página, reduzir só páginas grandes ou tamanho real (100%).
+Orientação ..... "Automática" gira as páginas e fotos deitadas para aproveitar o papel.
+Tamanho ........ "Ajustar à folha" (a página inteira, com margem), "Preencher a folha"
+                 (cobre a folha toda e corta o que sobrar), "Reduzir só páginas
+                 grandes" ou "Tamanho real (100%)".
 Páginas ........ Todas ou só algumas, valendo para cada arquivo.
                  Exemplos: 1   |   1-3, 5   |   2-  (da 2ª até a última)
 Envio .......... "Um trabalho por arquivo" ou "Um único trabalho" (tudo junto na fila,
                  sem misturar com impressões de outras pessoas).
 Modo ........... "Vetorial" é o melhor. Se uma impressora imprimir alguma página em
                  branco, com falhas ou com fontes erradas, use "Imagem 300 dpi".
+
+Ajustes de um arquivo: selecione um ou mais arquivos na lista e aperte Alt+Enter (ou
+clique em "Ajustes do arquivo") para mudar a orientação, o tamanho na folha e a
+quantidade de cópias só deles. A coluna "Ajustes" mostra o que mudou.
 
 PDF com senha: dê dois cliques no arquivo da lista (ou botão direito > "Informar senha...").
 Arquivo danificado ou que não abre: é pulado e os outros são impressos normalmente.
@@ -80,9 +100,17 @@ PROBLEMAS
 - O item não aparece no menu: abra o MultiPrint uma vez e confira em "Opções".
   No Windows 11, ele fica em "Mostrar mais opções".
 - Uma página saiu errada: em "Avançado", mude o "Modo" para "Imagem 300 dpi".
+- Documento do Word, Excel ou PowerPoint não imprime: instale o Microsoft Office ou
+  o LibreOffice (gratuito, libreoffice.org). A janela "Sobre" mostra qual está em uso.
 - Registro do que aconteceu (útil para suporte):
     %LOCALAPPDATA%\MultiPrint\MultiPrint.log
 - Configurações salvas:
     %APPDATA%\MultiPrint\MultiPrint.ini
+
+APOIE O MULTIPRINT
+------------------
+O MultiPrint é gratuito. Se ele ajuda você, o botão "Doe um café", ao lado do
+"Imprimir", mostra um Pix de qualquer valor (QR Code, chave e Pix Copia e Cola).
+Obrigado!
 
 Licenças dos componentes: THIRD-PARTY-NOTICES.txt

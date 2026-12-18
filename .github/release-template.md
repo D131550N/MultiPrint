@@ -1,4 +1,4 @@
-MultiPrint {{VERSAO}}: imprime vários PDFs de uma só vez no Windows 7 SP1, 8.1, 10 e 11, sem limite de arquivos ou de páginas.
+MultiPrint {{VERSAO}}: imprime vários PDFs, imagens e documentos de uma só vez no Windows 7 SP1, 8.1, 10 e 11, sem limite de arquivos ou de páginas.
 
 {{NOVIDADES}}## Qual arquivo baixar
 
@@ -13,10 +13,11 @@ Não precisa instalar mais nada: o Windows 7 usa o .NET Framework 3.5 que já ve
 
 ## Como usar
 
-- Selecione os PDFs no Explorador de Arquivos, clique com o botão direito e escolha **Imprimir com MultiPrint**. No Windows 11, o item fica em **Mostrar mais opções** (ou segure **Shift** ao clicar com o botão direito).
-- Nas pastas: **Imprimir PDFs com MultiPrint** (inclui as subpastas). Também há o item em **Enviar para**.
-- Ou abra o MultiPrint e arraste os PDFs ou pastas para a janela.
-- Escolha impressora, cópias, frente e verso, cor, papel (fixo ou automático pelo tamanho da página), bandeja, orientação e páginas, e clique em **Imprimir**.
+- Selecione os arquivos no Explorador de Arquivos, clique com o botão direito e escolha **Imprimir com MultiPrint**. No Windows 11, o item fica em **Mostrar mais opções** (ou segure **Shift** ao clicar com o botão direito).
+- Nas pastas: **Imprimir arquivos com MultiPrint** (inclui as subpastas). Também há o item em **Enviar para**.
+- Ou abra o MultiPrint e arraste os arquivos ou pastas para a janela.
+- Formatos: PDF, imagens (JPG, PNG, GIF, BMP, TIFF, EMF, WMF), textos (TXT, LOG, CSV) e documentos do Word, Excel e PowerPoint, que precisam do Microsoft Office ou do LibreOffice instalado.
+- Escolha impressora, cópias, frente e verso, cor, papel (fixo ou automático pelo tamanho da página), bandeja, orientação, tamanho na folha e páginas, e clique em **Imprimir**. Para mudar orientação, tamanho ou cópias de um arquivo só, use **Alt+Enter** na lista.
 - Se alguma impressora imprimir uma página errada, use **Avançado > Modo > Imagem 300 dpi**.
 
 ## Verificação (SHA-256)

@@ -33,7 +33,7 @@ jobs:
           dotnet build src/MultiPrint/MultiPrint.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: PDFs de demonstração
+      - name: Arquivos de demonstração
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check --quiet reportlab pillow
@@ -57,8 +57,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-ChildItem "$env:RUNNER_TEMP\capturas\originais" -Filter *.png -ErrorAction SilentlyContinue |
-            Where-Object { $_.BaseName -in 'confirmacao', 'sobre', 'concluido' -or $_.BaseName -like 'debug-*' } | ForEach-Object {
+          Get-ChildItem "$env:RUNNER_TEMP\capturas\originais" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
             $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
             Write-Output "=====BEGIN $($_.Name)====="
             for ($i = 0; $i -lt $b.Length; $i += 8000) { Write-Output $b.Substring($i, [Math]::Min(8000, $b.Length - $i)) }

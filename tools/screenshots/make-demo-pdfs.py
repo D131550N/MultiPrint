@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Creates the sample PDFs shown in the README screenshots (needs reportlab and Pillow).
+"""Creates the sample files shown in the README screenshots: PDFs and two photos (needs reportlab and Pillow).
 
 The documents look like ordinary office files (manuals, catalog, price list...) so the
 screenshots show realistic names, page counts and sizes. Their content is made up.
@@ -47,7 +47,7 @@ HEADINGS = [
 ]
 
 
-def photo(rng, width, height):
+def photo_image(rng, width, height):
     """A made-up "product photo": soft gradient, a few shapes and a little grain."""
     top = [rng.randint(150, 235) for _ in range(3)]
     bottom = [max(0, c - rng.randint(40, 90)) for c in top]
@@ -69,8 +69,13 @@ def photo(rng, width, height):
     img = img.filter(ImageFilter.GaussianBlur(2))
     grain = Image.effect_noise((width, height), 28).convert("RGB")
     img = Image.blend(img, grain, 0.10)
+    return img
+
+
+def photo(rng, width, height):
+    """The made-up photo, ready to draw on a PDF page."""
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=88)
+    photo_image(rng, width, height).save(buf, "JPEG", quality=88)
     buf.seek(0)
     return ImageReader(buf)
 
@@ -238,6 +243,12 @@ def make(out, name, title, accent, total, kind, size=A4, seed=1):
     doc.save()
 
 
+def picture(out, name, width, height, seed):
+    """A made-up photo, saved as a camera would (JPEG, 96 dpi)."""
+    rng = random.Random(seed)
+    photo_image(rng, width, height).save(os.path.join(out, name), "JPEG", quality=88, dpi=(96, 96))
+
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -253,6 +264,8 @@ def main():
     make(out, "Proposta comercial 2027-018.pdf", "Proposta comercial 2027-018", "#B45309", 9, "letter", seed=20)
     make(out, "Relatório mensal - Novembro.pdf", "Relatório mensal - Novembro", "#BE123C", 14, "table", seed=21)
     make(out, "Tabela de preços - Dezembro.pdf", "Tabela de preços - Dezembro", "#15803D", 6, "table", seed=22)
+    picture(out, "Foto do produto - X200.jpg", 1600, 1200, seed=23)
+    picture(out, "Vitrine da loja.jpg", 2000, 1333, seed=24)
     for name in sorted(os.listdir(out)):
         print("%-40s %8.0f KB" % (name, os.path.getsize(os.path.join(out, name)) / 1024.0))
 

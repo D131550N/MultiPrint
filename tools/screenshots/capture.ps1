@@ -2,6 +2,7 @@
 #
 # Windows PowerShell 5.1, as administrator:
 #   tools\screenshots\capture.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Pdfs C:\Documentos\Manuais -Output capturas
+# (-Pdfs: the folder made by make-demo-pdfs.py, with the PDFs and the photos)
 #
 # It changes the machine it runs on (display resolution, regional format, a demo printer that discards
 # its jobs, the MultiPrint settings of the current user): meant for disposable build servers.
@@ -163,7 +164,7 @@ Log "Controles:`n$([Shot]::Describe($window))"
 Save-Window $window 'janela-vazia'
 
 # ---------------------------------------------------------------- 2. files in the list
-$files = Get-ChildItem -Path $Pdfs -Filter *.pdf | Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
+$files = Get-ChildItem -Path $Pdfs -File | Where-Object { $_.Extension -in '.pdf', '.jpg', '.png' } | Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
 Start-Process -FilePath $App -ArgumentList $files -Wait
 $summary = Wait-For { [Shot]::Children($window) | Where-Object { $t = [Shot]::Text($_); $t -match 'arquivos' -and $t -match 'páginas' -and $t -notmatch 'contando' } | Select-Object -First 1 } 60 'contagem de páginas'
 Log "Resumo: $([Shot]::Text($summary))"
@@ -172,6 +173,30 @@ Start-Sleep -Seconds 1
 [Shot]::MouseTo(4, 4)
 Start-Sleep -Milliseconds 800
 Save-Window $window 'janela-com-arquivos'
+
+# ---------------------------------------------------------------- 2b. settings of one file (Alt+Enter on the last photo)
+$list = [Shot]::FindChildByClass($window, 'SysListView32')
+$listBounds = [Shot]::Bounds($list)
+try {
+    [Shot]::LeftClick($listBounds.X + 120, $listBounds.Bottom - 40)  # empty area: focus, nothing selected
+    Start-Sleep -Milliseconds 300
+    [Shot]::Keys(0, 0x23)  # End: the last file
+    Start-Sleep -Milliseconds 300
+    [Shot]::Keys(0x12, 0x0D)  # Alt+Enter
+    $settings = Wait-For { Find-Dialog $process.Id 'Ajustes do arquivo' } 15 'ajustes do arquivo'
+    Start-Sleep -Seconds 2  # the preview is drawn in the background
+    Log "Ajustes: $(Describe-Dialog $settings)"
+    [Shot]::MouseTo(4, 4)
+    Save-Window $settings 'ajustes-do-arquivo'
+    [Shot]::Click([Shot]::FindChild($settings, 'Cancelar'))
+    Start-Sleep -Milliseconds 500
+} catch {
+    Log "Ajustes do arquivo: $($_.Exception.Message)"
+    Save-Screen 'debug-ajustes'
+}
+[Shot]::LeftClick($listBounds.X + 120, $listBounds.Bottom - 40)  # clears the selection again
+[Shot]::MouseTo(4, 4)
+Start-Sleep -Milliseconds 300
 
 # ---------------------------------------------------------------- 3. confirmation and printing
 [Shot]::Click([Shot]::FindChild($window, 'Imprimir'))
@@ -224,6 +249,23 @@ try {
 } catch {
     Log "Sobre: $($_.Exception.Message)"
     Save-Screen 'debug-sobre'
+}
+
+# ---------------------------------------------------------------- 4b. "Doe um café"
+try {
+    [Shot]::Activate($window)
+    Start-Sleep -Milliseconds 500
+    [Shot]::Click([Shot]::FindChild($window, 'Doe um café'))
+    $donation = Wait-For { Find-Dialog $process.Id 'Doe um café' } 15 'janela Doe um café'
+    Log "Doe um café: $(Describe-Dialog $donation)"
+    [Shot]::MouseTo(4, 4)
+    Start-Sleep -Seconds 1
+    Save-Window $donation 'doacao'
+    [Shot]::Click([Shot]::FindChild($donation, 'Fechar'))
+    Start-Sleep -Seconds 1
+} catch {
+    Log "Doe um café: $($_.Exception.Message)"
+    Save-Screen 'debug-doacao'
 }
 
 [Shot]::Close($window)
