@@ -4,7 +4,7 @@
 
 # MultiPrint
 
-**Imprima vários PDFs de uma vez, direto do botão direito do Windows.**<br>
+**Imprima vários PDFs, imagens e documentos de uma vez, direto do botão direito do Windows.**<br>
 Sem limite de arquivos ou de páginas, sem Adobe Reader, do Windows 7 ao Windows 11.
 
 [![Baixar](https://img.shields.io/badge/Baixar-MultiPrint-1E63D6?style=for-the-badge)](https://github.com/D131550N/MultiPrint/releases/latest)
@@ -13,7 +13,7 @@ Sem limite de arquivos ou de páginas, sem Adobe Reader, do Windows 7 ao Windows
 
 <br>
 
-<img src="docs/images/janela-com-arquivos.png" alt="Janela do MultiPrint com 12 PDFs na lista (172 páginas), a impressora colorida com frente e verso e o botão Imprimir" width="100%">
+<img src="docs/images/janela-com-arquivos.png" alt="Janela do MultiPrint com 14 arquivos na lista (12 PDFs e 2 fotos, 174 páginas), a impressora colorida com frente e verso e os botões Doe um café e Imprimir" width="100%">
 
 </div>
 
@@ -24,13 +24,27 @@ Sem limite de arquivos ou de páginas, sem Adobe Reader, do Windows 7 ao Windows
 <td width="50%" valign="top">
 
 **🖱️ Direto do botão direito**<br>
-Selecione quantos PDFs quiser no Explorador de Arquivos e escolha **Imprimir com MultiPrint**. Também funciona em pastas (com as subpastas) e no **Enviar para**.
+Selecione quantos arquivos quiser no Explorador de Arquivos e escolha **Imprimir com MultiPrint**. Também funciona em pastas (com as subpastas) e no **Enviar para**.
 
 </td>
 <td width="50%" valign="top">
 
 **📥 Arraste e solte**<br>
-Arraste PDFs ou pastas inteiras para a janela. A lista mostra as páginas e o tamanho de cada arquivo, e a ordem da lista é a ordem de impressão.
+Arraste arquivos ou pastas inteiras para a janela. A lista mostra as páginas e o tamanho de cada arquivo, e a ordem da lista é a ordem de impressão.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🖼️ PDFs, imagens e documentos**<br>
+PDF, JPG, PNG, GIF, BMP, TIFF (todas as páginas), textos e documentos do Word, Excel e PowerPoint, misturados na mesma lista. Fotos tiradas com o celular saem na posição certa.
+
+</td>
+<td valign="top">
+
+**🎚️ Ajustes de cada arquivo**<br>
+Orientação, tamanho na folha (ajustar ou preencher) e quantidade de cópias diferentes para cada arquivo: **Alt+Enter** na lista, com a prévia da folha.
 
 </td>
 </tr>
@@ -38,13 +52,13 @@ Arraste PDFs ou pastas inteiras para a janela. A lista mostra as páginas e o ta
 <td valign="top">
 
 **🎛️ Todas as configurações numa tela só**<br>
-Impressora, cópias, frente e verso, cor, papel, bandeja, orientação, ajuste à página e intervalo de páginas. O botão **Propriedades...** abre as opções do próprio driver.
+Impressora, cópias, frente e verso, cor, papel, bandeja, orientação, tamanho na folha e intervalo de páginas. O botão **Propriedades...** abre as opções do próprio driver.
 
 </td>
 <td valign="top">
 
 **♾️ Sem limite de arquivos ou de páginas**<br>
-Os PDFs são abertos um de cada vez e as páginas vão uma a uma para a impressora: centenas de arquivos e milhares de páginas não pesam na memória.
+Os arquivos são abertos um de cada vez e as páginas vão uma a uma para a impressora: centenas de arquivos e milhares de páginas não pesam na memória.
 
 </td>
 </tr>
@@ -66,13 +80,13 @@ PDFs com senha pedem a senha, arquivos danificados são pulados e o resto é imp
 
 ## Como usar
 
-### 1. Selecione os PDFs e clique com o botão direito
+### 1. Selecione os arquivos e clique com o botão direito
 
 <p align="center">
-  <img src="docs/images/menu-de-contexto.png" alt="Doze PDFs selecionados no Explorador de Arquivos e o menu do botão direito com o item Imprimir com MultiPrint" width="760">
+  <img src="docs/images/menu-de-contexto.png" alt="Catorze arquivos (PDFs e fotos) selecionados no Explorador de Arquivos e o menu do botão direito com o item Imprimir com MultiPrint" width="760">
 </p>
 
-Escolha **Imprimir com MultiPrint**: o programa abre com todos os arquivos na lista. Se ele já estiver aberto, os novos arquivos entram na mesma lista. Nas pastas, o item é **Imprimir PDFs com MultiPrint** e inclui as subpastas.
+Escolha **Imprimir com MultiPrint**: o programa abre com todos os arquivos na lista. Se ele já estiver aberto, os novos arquivos entram na mesma lista. Nas pastas, o item é **Imprimir arquivos com MultiPrint** e inclui as subpastas (PDFs, imagens e documentos; os textos entram se você ligar em **Opções**).
 
 > **No Windows 11**, o item fica no menu completo: clique em **Mostrar mais opções** no fim do menu, ou segure **Shift** enquanto clica com o botão direito.<br>
 > <sub>A imagem é de um Windows em inglês; em português, os outros itens do menu aparecem traduzidos.</sub>
@@ -80,12 +94,26 @@ Escolha **Imprimir com MultiPrint**: o programa abre com todos os arquivos na li
 ### 2. Ou arraste os arquivos para a janela
 
 <p align="center">
-  <img src="docs/images/janela-vazia.png" alt="Janela do MultiPrint vazia, com a área para soltar os arquivos PDF" width="100%">
+  <img src="docs/images/janela-vazia.png" alt="Janela do MultiPrint vazia, com a área para soltar os arquivos e os formatos aceitos" width="100%">
 </p>
 
-Abra o MultiPrint e arraste PDFs ou pastas para a área tracejada. Também dá para clicar nela, ou em **Adicionar PDFs** / **Adicionar pasta**, e escolher os arquivos. Use **Subir**, **Descer** e **Ordenar** para mudar a ordem.
+Abra o MultiPrint e arraste arquivos ou pastas para a área tracejada. Também dá para clicar nela, ou em **Adicionar arquivos** / **Adicionar pasta**, e escolher os arquivos. Use **Subir**, **Descer** e **Ordenar** para mudar a ordem.
 
-### 3. Escolha as configurações e clique em Imprimir
+### 3. Se quiser, ajuste um arquivo só
+
+<p align="center">
+  <img src="docs/images/ajustes-do-arquivo.png" alt="Janela Ajustes do arquivo de uma foto: orientação, tamanho na folha e cópias à esquerda e a prévia da folha à direita" width="660">
+</p>
+
+Selecione um ou mais arquivos e aperte **Alt+Enter** (ou clique em **Ajustes do arquivo**) para escolher a orientação, o tamanho na folha e a quantidade de cópias só deles: por exemplo, uma foto que preenche a folha inteira, uma planta em paisagem ou 3 cópias de um contrato no meio do lote. A prévia mostra como a página vai sair, e a coluna **Ajustes** da lista mostra o que mudou.
+
+### 4. Escolha as configurações e clique em Imprimir
+
+<p align="center">
+  <img src="docs/images/confirmacao.png" alt="Confirmação antes de imprimir: 14 arquivos, 174 páginas, a impressora, o papel, frente e verso e cor" width="560">
+</p>
+
+Antes de começar, um resumo mostra quantos arquivos, páginas e cópias vão para a impressora e quais arquivos ficam de fora (dá para não perguntar mais, em **Opções**).
 
 <table>
 <tr>
@@ -101,6 +129,17 @@ Abra o MultiPrint e arraste PDFs ou pastas para a área tracejada. Também dá p
 No fim, uma tela mostra quantos arquivos e páginas foram para a impressora, com atalhos para abrir a fila da impressora e limpar a lista. Se algum arquivo tiver problema (senha, arquivo danificado), ele aparece ali com o motivo.
 
 As escolhas ficam salvas para a próxima vez. Frente e verso, cor, papel e bandeja são guardados para cada impressora; cópias e intervalo de páginas sempre começam em 1 e em "todas", por segurança.
+
+## Formatos
+
+| Formato | Como é impresso |
+| --- | --- |
+| **PDF** | Pelo leitor que vem junto (PDFium), inclusive com senha e com campos de formulário. |
+| **Imagens**: JPG, PNG, GIF, BMP, TIFF, EMF, WMF | Uma página por imagem (no TIFF, todas as páginas). Fotos tiradas com o celular saem na posição certa e as partes transparentes saem brancas. |
+| **Textos**: TXT, LOG, CSV | Em letra de tamanho fixo, no papel A4 ou Carta, com quebra das linhas longas. |
+| **Documentos**: Word (DOC, DOCX, RTF, ODT), Excel (XLS, XLSX, ODS), PowerPoint (PPT, PPTX, ODP) | Convertidos para PDF pelo **Microsoft Office** ou pelo **LibreOffice** (gratuito) instalado no computador, e impressos como os PDFs. No Excel, a planilha larga demais para o papel sai deitada e, se ainda não couber, reduzida para caber na largura (as planilhas com ajuste de impressão próprio ficam como estão). |
+
+Sem o Office e sem o LibreOffice, os documentos aparecem na lista com o aviso de que falta o programa, e os outros arquivos são impressos normalmente. A janela **Sobre** (F1) mostra qual conversor está em uso.
 
 ## Baixar e instalar
 
@@ -139,11 +178,30 @@ Cada envio ao GitHub também gera os dois arquivos na aba **Actions**, no artefa
 | --- | --- |
 | Cópias / Agrupar cópias | Agrupado: 1,2,3 - 1,2,3. Sem agrupar: 1,1 - 2,2 - 3,3. Se a impressora não fizer as cópias sozinha, o MultiPrint faz (e insere uma página em branco entre as cópias no frente e verso quando o arquivo tem número ímpar de páginas). |
 | Papel: Automático | Cada página sai no papel do mesmo tamanho dela (A4, A3, Carta...), se a impressora tiver esse papel. Páginas de outros tamanhos saem no papel padrão, ajustadas. |
-| Orientação: Automática | Páginas deitadas são giradas para aproveitar o papel. |
-| Tamanho | Ajustar à página, reduzir só páginas grandes ou tamanho real (100%). |
+| Orientação: Automática | Páginas e fotos deitadas são giradas para aproveitar o papel. |
+| Tamanho na folha | *Ajustar à folha* (a página inteira, com margem), *Preencher a folha* (cobre a folha toda e corta o que sobrar, bom para fotos), *Reduzir só páginas grandes* ou *Tamanho real (100%)*. |
+| Ajustes do arquivo | **Alt+Enter** na lista: orientação, tamanho na folha e cópias só dos arquivos selecionados; os outros seguem as opções gerais. |
 | Páginas | Todas, ou um intervalo que vale para cada arquivo: `1`, `1-3, 5`, `2-` (da 2ª até a última). |
 | Envio | *Um trabalho por arquivo*, ou *Um único trabalho* para que impressões de outras pessoas não se misturem às suas na fila. |
 | Modo | *Vetorial* (melhor qualidade). Se alguma impressora imprimir páginas em branco, com falhas ou fontes erradas, use *Imagem 300 dpi*. |
+
+## Atalhos e ajuda
+
+<p align="center">
+  <img src="docs/images/sobre.png" alt="Janela Sobre: como usar em três passos, atalhos do teclado e informações técnicas" width="540">
+</p>
+
+**F1** abre a janela **Sobre**, com o passo a passo, os atalhos do teclado (Ctrl+O adiciona arquivos, Ctrl+P imprime, Alt+Enter abre os ajustes do arquivo...) e as informações técnicas com o botão **Copiar**, para colar num pedido de suporte. Ali também fica **Procurar atualizações**: uma vez por dia o MultiPrint confere no GitHub se há versão nova e mostra um aviso com o link para baixar (dá para desligar em **Opções**).
+
+## Apoie o MultiPrint
+
+<p align="center">
+  <img src="docs/images/doacao.png" alt="Janela Doe um café: agradecimento, QR Code do Pix de qualquer valor, chave aleatória e Pix Copia e Cola" width="600">
+</p>
+
+O MultiPrint é gratuito, sem propaganda e de código aberto. Se ele ajuda você, o botão **☕ Doe um café**, ao lado do **Imprimir**, mostra um Pix de qualquer valor: é só ler o QR Code com o app do banco, ou copiar a chave ou o Pix Copia e Cola. O Pix já vai identificado como doação do MultiPrint. Obrigado!
+
+Chave Pix aleatória: `dae98f7e-a81b-4833-935c-66db37a34320`
 
 ## Ícone
 
@@ -172,7 +230,9 @@ Nada é publicado se a compilação ou o teste falhar, nem se a versão já tive
 - C# / Windows Forms compilado para o **.NET Framework 3.5**; o `MultiPrint.exe.config` declara os runtimes v4.0 e v2.0, então o mesmo executável roda no Windows 7 só com o .NET 3.5 e no Windows 8.1/10/11 com o .NET 4 embutido.
 - **PDFium** (compilação [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) 123.0.6295, escolhida por ainda ser compatível com o Windows 7) para x86, x64 e ARM64; a DLL certa é carregada conforme o processo.
 - Impressão pela **GDI** do Windows: cada página é desenhada direto no driver da impressora (vetorial) ou como imagem em faixas de até 32 MB. Os arquivos são abertos um de cada vez e as páginas são enviadas uma a uma, então a memória usada não cresce com o tamanho do lote.
-- O item do menu usa o método **DropTarget** com um servidor COM local: o Explorador entrega a seleção inteira de uma vez, sem o limite de 15 arquivos dos verbos comuns e sem o limite de tamanho da linha de comando. Ele fica em `SystemFileAssociations\.pdf`, então aparece qualquer que seja o programa padrão de PDF. O registro é feito em `HKCU` (sem administrador) ou em `HKLM` (instalação para todos os usuários). Com o UAC desligado (ou na conta Administrador), o Explorador roda elevado e o COM só lê registros da máquina; por isso, nesse caso, o servidor COM também é registrado em `HKLM`.
+- **Imagens** pelo GDI+ do Windows (com a orientação EXIF das fotos e todas as páginas dos TIFF) e **textos** desenhados pelo próprio MultiPrint, direto no driver da impressora.
+- **Documentos do Office**: convertidos para PDF numa pasta temporária (`%TEMP%\MultiPrint`, apagada ao fechar) pelo Microsoft Office, por automação COM sem referência a uma versão específica (Office 2007 SP2 em diante), ou pelo LibreOffice (`soffice --headless --convert-to pdf`, com um perfil próprio). A conversão roda numa fila em segundo plano assim que o documento entra na lista.
+- O item do menu usa o método **DropTarget** com um servidor COM local: o Explorador entrega a seleção inteira de uma vez, sem o limite de 15 arquivos dos verbos comuns e sem o limite de tamanho da linha de comando. Ele fica em `SystemFileAssociations\<extensão>` de cada formato, então aparece qualquer que seja o programa padrão do arquivo. O registro é feito em `HKCU` (sem administrador) ou em `HKLM` (instalação para todos os usuários). Com o UAC desligado (ou na conta Administrador), o Explorador roda elevado e o COM só lê registros da máquina; por isso, nesse caso, o servidor COM também é registrado em `HKLM`.
 - Uma só janela: um segundo `MultiPrint.exe` repassa os arquivos para a janela aberta (mutex + pipe nomeado).
 - Configurações: `%APPDATA%\MultiPrint\MultiPrint.ini`. Registro de eventos: `%LOCALAPPDATA%\MultiPrint\MultiPrint.log`.
 
@@ -221,7 +281,7 @@ dotnet build tests/MultiPrint.SmokeTest -c Release
 tests/MultiPrint.SmokeTest/bin/Release/MultiPrint.SmokeTest.exe pdfs-de-teste saida [impressora] [--spool | --no-printer]
 ```
 
-Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo corrompido, tamanhos, transparência) e imprime em arquivo: papel automático, modo imagem, cópias agrupadas com frente e verso, 300 páginas, arquivo com senha e arquivo corrompido no meio do lote. Com `--spool`, também envia trabalhos reais para a fila da impressora. O workflow `.github/workflows/build.yml` roda isso no Windows a cada envio ao GitHub.
+Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo corrompido, tamanhos, transparência), imagens (foto girada pelo EXIF, PNG transparente, TIFF de 3 páginas), textos, prévias, posição na folha, o código Pix e imprime em arquivo: papel automático, modo imagem, cópias agrupadas com frente e verso, 300 páginas, arquivo com senha e arquivo corrompido no meio do lote, e imagens, texto e PDF com orientação, tamanho e cópias diferentes por arquivo. Com `--spool`, também envia trabalhos reais para a fila da impressora. O workflow `.github/workflows/build.yml` roda isso no Windows a cada envio ao GitHub.
 
 </details>
 
@@ -230,7 +290,7 @@ Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo
 
 As telas de `docs/images` são capturadas num Windows de verdade pelo workflow **Capturas de tela** (`.github/workflows/screenshots.yml`). Ele roda quando algo em `tools/screenshots` muda e também pode ser iniciado na aba **Actions** (**Run workflow**):
 
-1. compila o MultiPrint e gera 12 PDFs de exemplo (`make-demo-pdfs.py`);
+1. compila o MultiPrint e gera 12 PDFs e 2 fotos de exemplo (`make-demo-pdfs.py`);
 2. instala uma impressora de demonstração colorida, com frente e verso e três bandejas (`impressora-demo.ppd`); os trabalhos vão para a porta `NUL:` e são descartados;
 3. abre o MultiPrint e o Explorador de Arquivos e captura cada etapa (`capture.ps1`, com a ajuda do `Shot.cs`);
 4. arredonda os cantos e acrescenta a sombra (`frame.py`).
@@ -245,8 +305,8 @@ As imagens prontas ficam na pasta `prontas` do artefato **capturas-de-tela**: é
 ```
 src/MultiPrint/
   Program.cs              entrada, linha de comando, instância única
-  UI/                     janela principal, opções, senha, lista e área de soltar
-  Printing/               motor de impressão (GDI), DEVMODE, papéis, layout das páginas
+  UI/                     janela principal, opções, ajustes do arquivo, senha, lista, área de soltar e "Doe um café"
+  Printing/               motor de impressão (GDI), DEVMODE, papéis, layout, imagens, textos e conversão do Office
   Pdf/                    acesso ao PDFium
   Shell/                  menu do botão direito (COM DropTarget), Enviar para, instância única
   Core/                   configurações, registro de eventos, intervalos de páginas, coleta de arquivos
@@ -257,6 +317,7 @@ docs/LEIA-ME.txt          instruções que vão junto com o programa
 docs/images/              ícone e capturas de tela do README
 tests/                    PDFs de teste e teste automático
 tools/make-icon.py        gera o ícone (e as imagens do ícone para o README)
+tools/pix/                gera o código Pix e o QR Code do "Doe um café"
 tools/screenshots/        capturas de tela automáticas num Windows de verdade
 ```
 
