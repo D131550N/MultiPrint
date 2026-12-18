@@ -55,7 +55,8 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /DUNICODE /D_UNICODE tools\tests\servidor-nativo\servidor.c /Fo:`"$env:RUNNER_TEMP\servidor-nativo\\`" /Fe:`"$out`" /link ole32.lib uuid.lib shell32.lib user32.lib /SUBSYSTEM:WINDOWS"
           if (-not (Test-Path $out)) { exit 1 }
 
-      # Which ways of serving the drop target Windows activates, and what DCOM logged.
+      # Which ways of serving the drop target Windows activates (C, MultiPrint's hand-made objects, a .NET
+      # class factory), and what DCOM logged.
       - name: Experimento COM
         shell: powershell
         timeout-minutes: 10
@@ -66,7 +67,6 @@ jobs:
             -Native "$env:RUNNER_TEMP\servidor-nativo\servidor.exe"
 
       - name: Testar o menu do botão direito
-        if: github.event_name == 'workflow_dispatch'  # every push again once the server is activated
         shell: powershell
         timeout-minutes: 12
         run: |

@@ -1,8 +1,12 @@
 ﻿# Which way of serving the context-menu drop target does Windows activate? (.github/workflows/menu-de-contexto.yml)
 #
-# Registers a test class served by MultiPrint.SmokeTest.exe in several ways (see ComServerExperiment.cs), creates it
-# from another process as Explorer does, and prints what the server saw, the state of the processes meanwhile and
-# the DCOM events of Windows. Then does the same with MultiPrint's own class. Meant for build servers.
+# Registers a test class served in several ways (see ComServerExperiment.cs), creates it from another process as
+# Explorer does, and prints what the server saw, the state of the processes meanwhile and the DCOM events of Windows.
+# Then does the same with MultiPrint's own class. Meant for build servers.
+#   nativo-sta: served from C (tools/tests/servidor-nativo), the reference that Windows activates
+#   manual:     MultiPrint's DropServer, hand-made COM objects in .NET
+#   sta:        a .NET class factory (COM-callable wrapper), what MultiPrint up to 1.1.0 did: never activated,
+#               DCOM logs event 10010 and the client gives up
 param(
     [Parameter(Mandatory = $true)][string]$SmokeTest,
     [Parameter(Mandatory = $true)][string]$App,
@@ -74,15 +78,10 @@ $cases = @()
 if ($Native) {
     $Native = (Resolve-Path $Native).Path
     $cases += @{ Mode = 'sta'; AppId = $false; Exe = $Native; Name = 'nativo-sta' }
-    $cases += @{ Mode = 'mta'; AppId = $false; Exe = $Native; Name = 'nativo-mta' }
 }
 $cases += @(
-    @{ Mode = 'sta'; AppId = $false },
-    @{ Mode = 'sta-suspended'; AppId = $false },
-    @{ Mode = 'sta-noform'; AppId = $false },
-    @{ Mode = 'mta'; AppId = $false },
-    @{ Mode = 'sta'; AppId = $true },
-    @{ Mode = 'mta'; AppId = $true }
+    @{ Mode = 'manual'; AppId = $false },
+    @{ Mode = 'sta'; AppId = $false }
 )
 foreach ($case in $cases) {
     $name = $case.Mode + $(if ($case.AppId) { '-appid' } else { '' })

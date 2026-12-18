@@ -8,59 +8,18 @@ using MultiPrint.Native;
 
 namespace MultiPrint.Shell
 {
-    [ComImport]
-    [Guid("00000001-0000-0000-C000-000000000046")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IClassFactory
-    {
-        [PreserveSig]
-        int CreateInstance(IntPtr pUnkOuter, ref Guid riid, out IntPtr ppvObject);
-
-        [PreserveSig]
-        int LockServer([MarshalAs(UnmanagedType.Bool)] bool fLock);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct POINTL
-    {
-        public int x;
-        public int y;
-    }
-
-    /// <summary>OLE IDropTarget (the WinForms one is internal).</summary>
-    [ComImport]
-    [Guid("00000122-0000-0000-C000-000000000046")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IOleDropTarget
-    {
-        [PreserveSig]
-        int DragEnter([In, MarshalAs(UnmanagedType.Interface)] IDataObject pDataObj, int grfKeyState, POINTL pt, ref int pdwEffect);
-
-        [PreserveSig]
-        int DragOver(int grfKeyState, POINTL pt, ref int pdwEffect);
-
-        [PreserveSig]
-        int DragLeave();
-
-        [PreserveSig]
-        int Drop([In, MarshalAs(UnmanagedType.Interface)] IDataObject pDataObj, int grfKeyState, POINTL pt, ref int pdwEffect);
-    }
-
     /// <summary>
     /// Out-of-process COM server behind the Explorer context-menu verb ("DropTarget" verb method).
     /// Explorer creates our drop target and calls Drop once with a data object holding EVERY selected item,
-    /// so any number of files arrives in a single, already running MultiPrint window.
+    /// so any number of files arrives in a single, already running MultiPrint window (see <see cref="DropServer"/>).
     /// </summary>
     internal static class ComServer
     {
         public static readonly Guid DropTargetClsid = new Guid("EFF368F1-A3B1-468B-9BAF-F7EF89B413C7");
 
-        private static uint _cookie;
-        private static DropTargetFactory _factory;
+        private static DropServer _server;
         private static Action<string[]> _receiver;
         private static readonly List<string[]> Waiting = new List<string[]>();
-
-        public static bool IsRegistered { get { return _cookie != 0; } }
 
         /// <summary>
         /// Who gets the dropped paths, on the UI thread (the STA that registered the class object). Files that
@@ -77,29 +36,26 @@ namespace MultiPrint.Shell
                 receiver(files);
         }
 
+        /// <summary>Serves Explorer from the calling thread (the UI thread, through its message loop).</summary>
         public static void Register()
         {
-            if (_cookie != 0)
+            if (_server != null)
                 return;
             try
             {
-                _factory = new DropTargetFactory();
-                Guid clsid = DropTargetClsid;
-                int hr = NativeMethods.CoRegisterClassObject(ref clsid, _factory, NativeMethods.CLSCTX_LOCAL_SERVER,
-                    NativeMethods.REGCLS_MULTIPLEUSE, out _cookie);
+                var server = new DropServer(DropTargetClsid, Log.Info, RaiseFilesReceived);
+                int hr = server.Register();
                 if (hr < 0)
                 {
-                    _cookie = 0;
                     Log.Info("CoRegisterClassObject falhou: 0x" + hr.ToString("X8"));
+                    return;
                 }
-                else
-                {
-                    Log.Info("Servidor do menu de contexto pronto " + SinceStart() + " depois do início");
-                }
+
+                _server = server;
+                Log.Info("Servidor do menu de contexto pronto " + SinceStart() + " depois do início");
             }
             catch (Exception ex)
             {
-                _cookie = 0;
                 Log.Error("Falha ao registrar o servidor COM", ex);
             }
         }
@@ -120,10 +76,10 @@ namespace MultiPrint.Shell
 
         public static void Revoke()
         {
-            if (_cookie == 0)
+            if (_server == null)
                 return;
-            NativeMethods.CoRevokeClassObject(_cookie);
-            _cookie = 0;
+            _server.Revoke();
+            _server = null;
         }
 
         internal static void RaiseFilesReceived(string[] files)
@@ -269,81 +225,6 @@ namespace MultiPrint.Shell
             {
                 NativeMethods.ReleaseStgMedium(ref medium);
             }
-        }
-    }
-
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    internal sealed class DropTargetFactory : IClassFactory
-    {
-        private const int CLASS_E_NOAGGREGATION = unchecked((int)0x80040110);
-
-        public int CreateInstance(IntPtr pUnkOuter, ref Guid riid, out IntPtr ppvObject)
-        {
-            ppvObject = IntPtr.Zero;
-            if (pUnkOuter != IntPtr.Zero)
-                return CLASS_E_NOAGGREGATION;
-
-            var target = new ShellDropTarget();
-            IntPtr unknown = Marshal.GetIUnknownForObject(target);
-            try
-            {
-                int hr = Marshal.QueryInterface(unknown, ref riid, out ppvObject);
-                Log.Info("Menu de contexto: o Explorador pediu " + riid.ToString("B").ToUpperInvariant() + " (0x" + hr.ToString("X8") + ")");
-                return hr;
-            }
-            finally
-            {
-                Marshal.Release(unknown);
-            }
-        }
-
-        public int LockServer(bool fLock)
-        {
-            return 0;
-        }
-    }
-
-    [ComVisible(true)]
-    [ClassInterface(ClassInterfaceType.None)]
-    internal sealed class ShellDropTarget : IOleDropTarget
-    {
-        private const int S_OK = 0;
-        private const int DROPEFFECT_NONE = 0;
-
-        public int DragEnter(IDataObject pDataObj, int grfKeyState, POINTL pt, ref int pdwEffect)
-        {
-            // Leave pdwEffect unchanged: the verb accepts whatever Explorer asks for.
-            Log.Info("Menu de contexto: DragEnter (efeito " + pdwEffect + ", teclas " + grfKeyState + ")");
-            return S_OK;
-        }
-
-        public int DragOver(int grfKeyState, POINTL pt, ref int pdwEffect)
-        {
-            return S_OK;
-        }
-
-        public int DragLeave()
-        {
-            Log.Info("Menu de contexto: DragLeave (o Explorador desistiu de entregar os arquivos)");
-            return S_OK;
-        }
-
-        public int Drop(IDataObject pDataObj, int grfKeyState, POINTL pt, ref int pdwEffect)
-        {
-            try
-            {
-                string[] paths = ComServer.GetPaths(pDataObj);
-                Log.Info("Menu de contexto: " + paths.Length + " item(ns) recebido(s)");
-                ComServer.RaiseFilesReceived(paths);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Falha ao receber os arquivos do Explorer", ex);
-            }
-
-            pdwEffect = DROPEFFECT_NONE; // nothing was moved or copied
-            return S_OK;
         }
     }
 }

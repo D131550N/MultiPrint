@@ -286,9 +286,9 @@ namespace MultiPrint.Native
         public static extern IntPtr ShellExecuteW(IntPtr hwnd, string lpOperation, string lpFile, string lpParameters, string lpDirectory, int nShowCmd);
 
         // ------------------------------------------------------------------ ole32
+        /// <summary>pUnk is a hand-made COM object (see NativeComObject), never a .NET object.</summary>
         [DllImport("ole32.dll")]
-        public static extern int CoRegisterClassObject([In] ref Guid rclsid, [MarshalAs(UnmanagedType.IUnknown)] object pUnk,
-            uint dwClsContext, uint flags, out uint lpdwRegister);
+        public static extern int CoRegisterClassObject([In] ref Guid rclsid, IntPtr pUnk, uint dwClsContext, uint flags, out uint lpdwRegister);
 
         [DllImport("ole32.dll")]
         public static extern int CoRevokeClassObject(uint dwRegister);

@@ -11,7 +11,8 @@ namespace MultiPrint.SmokeTest
     /// Ways of serving a drop target from a local COM server, to see which ones Windows activates
     /// (tools/tests/com-experimento.ps1 registers <see cref="Clsid"/> with each mode in turn).
     ///   --com-server mode log: the server (started by COM with -Embedding appended)
-    ///     sta: registered on the main STA thread, then a window and its message loop (what MultiPrint does)
+    ///     manual: MultiPrint's DropServer (hand-made COM objects) on the main STA thread, then a window
+    ///     sta: a .NET class factory on the main STA thread, then a window and its message loop (MultiPrint up to 1.1.0)
     ///     sta-suspended: the same, with REGCLS_SUSPENDED and CoResumeClassObjects
     ///     sta-noform: registered on the main STA thread, message loop without a window
     ///     mta: registered on a separate MTA thread; the main thread runs the window
@@ -41,6 +42,7 @@ namespace MultiPrint.SmokeTest
         private static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint context, ref Guid iid, out IntPtr result);
 
         private static string _log;
+        private static DropServer _manual; // its native entry points must outlive the message loop
         private static readonly object LogSync = new object();
         private static readonly DateTime Started = DateTime.Now;
 
@@ -67,6 +69,11 @@ namespace MultiPrint.SmokeTest
             {
                 switch (mode)
                 {
+                    case "manual":
+                        _manual = new DropServer(Clsid, Write, files => Write("Drop: " + files.Length + " arquivo(s): " + string.Join(" | ", files)));
+                        Write("CoRegisterClassObject: 0x" + _manual.Register().ToString("X8"));
+                        Application.Run(form);
+                        break;
                     case "sta":
                         Register(REGCLS_MULTIPLEUSE);
                         Application.Run(form);
