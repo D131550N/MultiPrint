@@ -58,14 +58,13 @@ namespace MultiPrint.Shell
         }
 
         /// <summary>Offers the class to COM (CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE). Returns the HRESULT.</summary>
-        public int Register()
+        public int Register(uint context = NativeMethods.CLSCTX_LOCAL_SERVER)
         {
             if (_cookie != 0)
                 return S_OK;
             Guid clsid = _clsid;
             uint cookie;
-            int hr = NativeMethods.CoRegisterClassObject(ref clsid, _factory.Pointer, NativeMethods.CLSCTX_LOCAL_SERVER,
-                NativeMethods.REGCLS_MULTIPLEUSE, out cookie);
+            int hr = NativeMethods.CoRegisterClassObject(ref clsid, _factory.Pointer, context, NativeMethods.REGCLS_MULTIPLEUSE, out cookie);
             if (hr >= 0)
                 _cookie = cookie;
             return hr;

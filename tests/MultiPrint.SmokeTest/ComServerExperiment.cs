@@ -12,6 +12,8 @@ namespace MultiPrint.SmokeTest
     /// (tools/tests/com-experimento.ps1 registers <see cref="Clsid"/> with each mode in turn).
     ///   --com-server mode log: the server (started by COM with -Embedding appended)
     ///     manual: MultiPrint's DropServer (hand-made COM objects) on the main STA thread, then a window
+    ///     manual-as32: the same, registered with CLSCTX_ACTIVATE_32_BIT_SERVER (an AnyCPU exe is a 32-bit image
+    ///       that runs as a 64-bit process: does DCOM wait for a 32-bit server?)
     ///     sta: a .NET class factory on the main STA thread, then a window and its message loop (MultiPrint up to 1.1.0)
     ///     sta-suspended: the same, with REGCLS_SUSPENDED and CoResumeClassObjects
     ///     sta-noform: registered on the main STA thread, message loop without a window
@@ -24,6 +26,7 @@ namespace MultiPrint.SmokeTest
         public static readonly Guid Clsid = new Guid("6B1E6F0E-5A47-4C3B-9C1D-2E1F4A9B7C10");
 
         private const uint CLSCTX_LOCAL_SERVER = 4;
+        private const uint CLSCTX_ACTIVATE_32_BIT_SERVER = 0x40000;
         private const uint REGCLS_MULTIPLEUSE = 1;
         private const uint REGCLS_SUSPENDED = 4;
         private const uint COINIT_MULTITHREADED = 0;
@@ -63,15 +66,17 @@ namespace MultiPrint.SmokeTest
         public static int RunServer(string mode, string log)
         {
             _log = log;
-            Write("servidor " + mode + ", argumentos: " + string.Join(" ", Environment.GetCommandLineArgs()));
+            Write("servidor " + mode + " (processo de " + (IntPtr.Size * 8) + " bits), argumentos: " + string.Join(" ", Environment.GetCommandLineArgs()));
             var form = new Form { Text = "Servidor COM de teste (" + mode + ")", Width = 420, Height = 160 };
             try
             {
                 switch (mode)
                 {
                     case "manual":
+                    case "manual-as32":
                         _manual = new DropServer(Clsid, Write, files => Write("Drop: " + files.Length + " arquivo(s): " + string.Join(" | ", files)));
-                        Write("CoRegisterClassObject: 0x" + _manual.Register().ToString("X8"));
+                        uint context = CLSCTX_LOCAL_SERVER | (mode == "manual-as32" ? CLSCTX_ACTIVATE_32_BIT_SERVER : 0);
+                        Write("CoRegisterClassObject 0x" + context.ToString("X") + ": 0x" + _manual.Register(context).ToString("X8"));
                         Application.Run(form);
                         break;
                     case "sta":

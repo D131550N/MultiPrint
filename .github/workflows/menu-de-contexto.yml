@@ -38,6 +38,19 @@ jobs:
           dotnet build tests/MultiPrint.SmokeTest/MultiPrint.SmokeTest.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # The same code compiled for x64 only and for x86 only, for the experiment: an AnyCPU exe is a 32-bit image
+      # that runs as a 64-bit process, and DCOM may expect the bitness of the image.
+      - name: Compilar para x64 e para x86
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x64', 'x86') {
+            $dir = "$env:RUNNER_TEMP\arq-$arch"
+            robocopy . $dir /E /XD .git bin obj /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { exit 1 }
+            dotnet build "$dir\tests\MultiPrint.SmokeTest\MultiPrint.SmokeTest.csproj" -c Release -p:PlatformTarget=$arch
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
       - name: Arquivos de teste
         shell: pwsh
         run: |
@@ -55,23 +68,25 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /DUNICODE /D_UNICODE tools\tests\servidor-nativo\servidor.c /Fo:`"$env:RUNNER_TEMP\servidor-nativo\\`" /Fe:`"$out`" /link ole32.lib uuid.lib shell32.lib user32.lib /SUBSYSTEM:WINDOWS"
           if (-not (Test-Path $out)) { exit 1 }
 
-      # Which ways of serving the drop target Windows activates (C, MultiPrint's hand-made objects, a .NET
-      # class factory), and what DCOM logged.
+      # Which ways of serving the drop target Windows activates (C, and MultiPrint's server in an AnyCPU, an x64
+      # and an x86 exe), and what DCOM logged.
       - name: Experimento COM
         shell: powershell
         timeout-minutes: 10
         continue-on-error: true
         run: |
           ./tools/tests/com-experimento.ps1 -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe `
-            -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' -Output "$env:RUNNER_TEMP\experimento" `
-            -Native "$env:RUNNER_TEMP\servidor-nativo\servidor.exe"
+            -Files 'C:\Teste\Arquivos' -Output "$env:RUNNER_TEMP\experimento" -Native "$env:RUNNER_TEMP\servidor-nativo\servidor.exe" `
+            -SmokeTestX64 "$env:RUNNER_TEMP\arq-x64\tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe" `
+            -SmokeTestX86 "$env:RUNNER_TEMP\arq-x86\tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe"
 
+      # For now with the x86 build of MultiPrint (a 32-bit image and process).
       - name: Testar o menu do botão direito
         shell: powershell
         timeout-minutes: 12
         run: |
-          ./tools/tests/menu-de-contexto.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' `
-            -Output "$env:RUNNER_TEMP\menu" -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe
+          ./tools/tests/menu-de-contexto.ps1 -App "$env:RUNNER_TEMP\arq-x86\src\MultiPrint\bin\Release\MultiPrint.exe" `
+            -Files 'C:\Teste\Arquivos' -Output "$env:RUNNER_TEMP\menu" -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe
 
       # Screenshots of each case, as text in the job log (base64 between BEGIN/END lines).
       - name: Imagens no log

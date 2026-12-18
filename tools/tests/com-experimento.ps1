@@ -2,23 +2,26 @@
 #
 # Registers a test class served in several ways (see ComServerExperiment.cs), creates it from another process as
 # Explorer does, and prints what the server saw, the state of the processes meanwhile and the DCOM events of Windows.
-# Then does the same with MultiPrint's own class. Meant for build servers.
-#   nativo-sta: served from C (tools/tests/servidor-nativo), the reference that Windows activates
-#   manual:     MultiPrint's DropServer, hand-made COM objects in .NET
-#   sta:        a .NET class factory (COM-callable wrapper), what MultiPrint up to 1.1.0 did: never activated,
-#               DCOM logs event 10010 and the client gives up
+# Then does the same with MultiPrint's own class, when -App is given. Meant for build servers.
+#   nativo-sta:  served from C (tools/tests/servidor-nativo), a 64-bit image: Windows activates it at once
+#   manual:      MultiPrint's DropServer in an AnyCPU exe: a 32-bit image (PE32) that runs as a 64-bit process.
+#                Never activated: DCOM logs event 10010 ("did not register within the required timeout")
+#   manual-as32: the same, registered with CLSCTX_ACTIVATE_32_BIT_SERVER
+#   manual-x64:  the same code compiled for x64 only (a 64-bit image and process)
+#   manual-x86:  the same code compiled for x86 only (a 32-bit image and process)
 param(
     [Parameter(Mandatory = $true)][string]$SmokeTest,
-    [Parameter(Mandatory = $true)][string]$App,
     [Parameter(Mandatory = $true)][string]$Files,
     [Parameter(Mandatory = $true)][string]$Output,
+    [string]$App,
     [int]$Seconds = 30,
-    [string]$Native  # servidor.exe from tools/tests/servidor-nativo: the same test class served from C, without .NET
+    [string]$Native,        # servidor.exe from tools/tests/servidor-nativo
+    [string]$SmokeTestX64,  # MultiPrint.SmokeTest.exe compiled with PlatformTarget x64
+    [string]$SmokeTestX86   # MultiPrint.SmokeTest.exe compiled with PlatformTarget x86
 )
 
 $ErrorActionPreference = 'Stop'
 $SmokeTest = (Resolve-Path $SmokeTest).Path
-$App = (Resolve-Path $App).Path
 $Files = (Resolve-Path $Files).Path
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $Output = (Resolve-Path $Output).Path
@@ -75,24 +78,16 @@ Log "Windows $([Environment]::OSVersion.Version); arquivos: $($pdfs -join ' | ')
 
 # ---------------------------------------------------------------- the test class, served in several ways
 $cases = @()
-if ($Native) {
-    $Native = (Resolve-Path $Native).Path
-    $cases += @{ Mode = 'sta'; AppId = $false; Exe = $Native; Name = 'nativo-sta' }
-}
-$cases += @(
-    @{ Mode = 'manual'; AppId = $false },
-    @{ Mode = 'sta'; AppId = $false }
-)
+if ($Native) { $cases += @{ Name = 'nativo-sta'; Exe = (Resolve-Path $Native).Path; Args = 'sta' } }
+$cases += @{ Name = 'manual-as32'; Exe = $SmokeTest; Args = '--com-server manual-as32' }
+if ($SmokeTestX64) { $cases += @{ Name = 'manual-x64'; Exe = (Resolve-Path $SmokeTestX64).Path; Args = '--com-server manual' } }
+if ($SmokeTestX86) { $cases += @{ Name = 'manual-x86'; Exe = (Resolve-Path $SmokeTestX86).Path; Args = '--com-server manual' } }
+$cases += @{ Name = 'manual'; Exe = $SmokeTest; Args = '--com-server manual' }
 foreach ($case in $cases) {
-    $name = $case.Mode + $(if ($case.AppId) { '-appid' } else { '' })
-    if ($case.Name) { $name = $case.Name }
+    $name = $case.Name
     Log "==== servidor de teste: $name"
     $serverLog = Join-Path $Output "servidor-$name.log"
-    if ($case.Exe) {
-        Set-TestServer ('"' + $case.Exe + '" ' + $case.Mode + ' "' + $serverLog + '"') $case.AppId
-    } else {
-        Set-TestServer ('"' + $SmokeTest + '" --com-server ' + $case.Mode + ' "' + $serverLog + '"') $case.AppId
-    }
+    Set-TestServer ('"' + $case.Exe + '" ' + $case.Args + ' "' + $serverLog + '"') $false
     Invoke-Client '--com-client'
     Start-Sleep -Seconds 1
     Log ("  log do servidor:`n    " + ((Get-Content $serverLog -ErrorAction SilentlyContinue) -join "`n    "))
@@ -104,17 +99,19 @@ foreach ($hive in 'HKCU', 'HKLM') {
 }
 
 # ---------------------------------------------------------------- MultiPrint itself
-Log '==== MultiPrint'
-Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
-$mpLog = Join-Path $env:LOCALAPPDATA 'MultiPrint\MultiPrint.log'
-$offset = if (Test-Path $mpLog) { (Get-Item $mpLog).Length } else { 0 }
-Invoke-Client '--com-client-multiprint'
-Start-Sleep -Seconds 1
-if (Test-Path $mpLog) {
-    $bytes = [IO.File]::ReadAllBytes($mpLog)
-    Log ("  log do MultiPrint:`n    " + ([Text.Encoding]::UTF8.GetString($bytes, [int]$offset, $bytes.Length - [int]$offset).TrimEnd() -replace "`n", "`n    "))
+if ($App) {
+    Log '==== MultiPrint'
+    Start-Process -FilePath (Resolve-Path $App).Path -ArgumentList '--register', '--silent' -Wait
+    $mpLog = Join-Path $env:LOCALAPPDATA 'MultiPrint\MultiPrint.log'
+    $offset = if (Test-Path $mpLog) { (Get-Item $mpLog).Length } else { 0 }
+    Invoke-Client '--com-client-multiprint'
+    Start-Sleep -Seconds 1
+    if (Test-Path $mpLog) {
+        $bytes = [IO.File]::ReadAllBytes($mpLog)
+        Log ("  log do MultiPrint:`n    " + ([Text.Encoding]::UTF8.GetString($bytes, [int]$offset, $bytes.Length - [int]$offset).TrimEnd() -replace "`n", "`n    "))
+    }
+    Stop-Servers
 }
-Stop-Servers
 
 # ---------------------------------------------------------------- what Windows logged
 Log '==== Eventos do Windows'
