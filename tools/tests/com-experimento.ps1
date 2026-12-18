@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory = $true)][string]$App,
     [Parameter(Mandatory = $true)][string]$Files,
     [Parameter(Mandatory = $true)][string]$Output,
-    [int]$Seconds = 30
+    [int]$Seconds = 30,
+    [string]$Native  # servidor.exe from tools/tests/servidor-nativo: the same test class served from C, without .NET
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,7 +41,7 @@ function Set-TestServer([string]$CommandLine, [bool]$AppId) {
 }
 
 function Stop-Servers {
-    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='MultiPrint.SmokeTest.exe' OR Name='MultiPrint.exe'")) {
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='MultiPrint.SmokeTest.exe' OR Name='MultiPrint.exe' OR Name='servidor.exe'")) {
         Log "  ainda aberto: $($p.ProcessId) $($p.CommandLine)"
         Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
     }
@@ -53,7 +54,7 @@ function Invoke-Client([string]$Switch) {
     $deadline = (Get-Date).AddSeconds($Seconds + 20)
     while (-not $client.HasExited -and (Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 3
-        foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='MultiPrint.SmokeTest.exe' OR Name='MultiPrint.exe'")) {
+        foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='MultiPrint.SmokeTest.exe' OR Name='MultiPrint.exe' OR Name='servidor.exe'")) {
             if ($p.ProcessId -eq $client.Id) { continue }
             $proc = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
             if ($proc) {
@@ -69,7 +70,13 @@ function Invoke-Client([string]$Switch) {
 Log "Windows $([Environment]::OSVersion.Version); arquivos: $($pdfs -join ' | ')"
 
 # ---------------------------------------------------------------- the test class, served in several ways
-$cases = @(
+$cases = @()
+if ($Native) {
+    $Native = (Resolve-Path $Native).Path
+    $cases += @{ Mode = 'sta'; AppId = $false; Exe = $Native; Name = 'nativo-sta' }
+    $cases += @{ Mode = 'mta'; AppId = $false; Exe = $Native; Name = 'nativo-mta' }
+}
+$cases += @(
     @{ Mode = 'sta'; AppId = $false },
     @{ Mode = 'sta-suspended'; AppId = $false },
     @{ Mode = 'sta-noform'; AppId = $false },
@@ -79,9 +86,14 @@ $cases = @(
 )
 foreach ($case in $cases) {
     $name = $case.Mode + $(if ($case.AppId) { '-appid' } else { '' })
+    if ($case.Name) { $name = $case.Name }
     Log "==== servidor de teste: $name"
     $serverLog = Join-Path $Output "servidor-$name.log"
-    Set-TestServer ('"' + $SmokeTest + '" --com-server ' + $case.Mode + ' "' + $serverLog + '"') $case.AppId
+    if ($case.Exe) {
+        Set-TestServer ('"' + $case.Exe + '" ' + $case.Mode + ' "' + $serverLog + '"') $case.AppId
+    } else {
+        Set-TestServer ('"' + $SmokeTest + '" --com-server ' + $case.Mode + ' "' + $serverLog + '"') $case.AppId
+    }
     Invoke-Client '--com-client'
     Start-Sleep -Seconds 1
     Log ("  log do servidor:`n    " + ((Get-Content $serverLog -ErrorAction SilentlyContinue) -join "`n    "))

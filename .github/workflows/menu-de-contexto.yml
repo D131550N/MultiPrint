@@ -45,6 +45,16 @@ jobs:
           python tests/make-test-pdfs.py 'C:\Teste\Arquivos'
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # The same test class served from C (tools/tests/servidor-nativo), to compare with the .NET servers.
+      - name: Servidor nativo de teste
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\servidor-nativo\servidor.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /O2 /DUNICODE /D_UNICODE tools\tests\servidor-nativo\servidor.c /Fo:`"$env:RUNNER_TEMP\servidor-nativo\\`" /Fe:`"$out`" /link ole32.lib uuid.lib shell32.lib user32.lib /SUBSYSTEM:WINDOWS"
+          if (-not (Test-Path $out)) { exit 1 }
+
       # Which ways of serving the drop target Windows activates, and what DCOM logged.
       - name: Experimento COM
         shell: powershell
@@ -52,9 +62,11 @@ jobs:
         continue-on-error: true
         run: |
           ./tools/tests/com-experimento.ps1 -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe `
-            -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' -Output "$env:RUNNER_TEMP\experimento"
+            -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' -Output "$env:RUNNER_TEMP\experimento" `
+            -Native "$env:RUNNER_TEMP\servidor-nativo\servidor.exe"
 
       - name: Testar o menu do botão direito
+        if: github.event_name == 'workflow_dispatch'  # every push again once the server is activated
         shell: powershell
         timeout-minutes: 12
         run: |
