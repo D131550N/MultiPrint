@@ -299,6 +299,32 @@ namespace MultiPrint.Native
         [DllImport("ole32.dll")]
         public static extern void ReleaseStgMedium(ref System.Runtime.InteropServices.ComTypes.STGMEDIUM pmedium);
 
+        // ------------------------------------------------------------------ advapi32 (see Registry64)
+        public static readonly IntPtr HKEY_CURRENT_USER = new IntPtr(unchecked((int)0x80000001));
+        public static readonly IntPtr HKEY_LOCAL_MACHINE = new IntPtr(unchecked((int)0x80000002));
+        public const int KEY_QUERY_VALUE = 0x0001;
+        public const int KEY_ENUMERATE_SUB_KEYS = 0x0008;
+        public const int KEY_WOW64_64KEY = 0x0100;
+        public const int REG_SZ = 1;
+        public const int REG_EXPAND_SZ = 2;
+        public const int REG_DWORD = 4;
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int RegOpenKeyExW(IntPtr hKey, string lpSubKey, int ulOptions, int samDesired, out IntPtr phkResult);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int RegEnumKeyExW(IntPtr hKey, int dwIndex, StringBuilder lpName, ref int lpcchName, IntPtr lpReserved,
+            IntPtr lpClass, IntPtr lpcchClass, IntPtr lpftLastWriteTime);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int RegQueryValueExW(IntPtr hKey, string lpValueName, IntPtr lpReserved, out int lpType, byte[] lpData, ref int lpcbData);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int RegDeleteKeyExW(IntPtr hKey, string lpSubKey, int samDesired, int reserved);
+
+        [DllImport("advapi32.dll")]
+        public static extern int RegCloseKey(IntPtr hKey);
+
         // ------------------------------------------------------------------ shlwapi
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         public static extern int StrCmpLogicalW(string psz1, string psz2);

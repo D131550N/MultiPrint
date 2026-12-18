@@ -4,20 +4,7 @@ using System.Runtime.InteropServices.ComTypes;
 
 namespace MultiPrint.SmokeTest
 {
-    // What the test clients call on a drop target, and the .NET class factory of the comparison server
-    // in ComServerExperiment (MultiPrint itself serves hand-made objects: see DropServer).
-
-    [ComImport]
-    [Guid("00000001-0000-0000-C000-000000000046")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IClassFactory
-    {
-        [PreserveSig]
-        int CreateInstance(IntPtr pUnkOuter, ref Guid riid, out IntPtr ppvObject);
-
-        [PreserveSig]
-        int LockServer([MarshalAs(UnmanagedType.Bool)] bool fLock);
-    }
+    // What ComDropTest calls on MultiPrint's drop target, as Explorer does.
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct POINTL

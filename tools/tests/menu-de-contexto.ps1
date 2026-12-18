@@ -123,17 +123,40 @@ $ini = @('# MultiPrint - configurações do usuário', 'ConfirmPrint=1', 'Update
     'Integration.Pdf=1', 'Integration.Folder=1', 'Integration.SendTo=1')
 [IO.File]::WriteAllLines((Join-Path $iniDir 'MultiPrint.ini'), $ini, (New-Object Text.UTF8Encoding $true))
 
+$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$uac = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
+Log "Administrador com token completo: $elevated; EnableLUA: $uac; PowerShell de 64 bits: $([Environment]::Is64BitProcess)"
+
 Stop-MultiPrint
+# What MultiPrint 1.1.0 and older left behind: the COM server in the 64-bit registry view (seen as is by this
+# 64-bit PowerShell), for the user and, with a full administrator token, for the computer. Registering must remove it.
+$oldHives = @()
+if ([Environment]::Is64BitProcess) { $oldHives = @('HKCU') + $(if ($elevated) { @('HKLM') } else { @() }) }
+foreach ($hive in $oldHives) {
+    New-Item -Path "${hive}:\Software\Classes\CLSID\$clsid\LocalServer32" -Force | Out-Null
+    Set-Item -LiteralPath "${hive}:\Software\Classes\CLSID\$clsid\LocalServer32" -Value ('"' + $App + '"')
+    New-ItemProperty -LiteralPath "${hive}:\Software\Classes\CLSID\$clsid" -Name AppID -Value $clsid -Force | Out-Null
+    New-ItemProperty -LiteralPath "${hive}:\Software\Classes\CLSID\$clsid" -Name 'MultiPrint.Teste' -Value 'registro da 1.1.0' -Force | Out-Null
+}
 Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
 Log 'Menu de contexto registrado.'
-foreach ($key in @("HKCU\Software\Classes\CLSID\$clsid", "HKLM\Software\Classes\CLSID\$clsid",
-        'HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\MultiPrint', "HKCU\Software\Classes\AppID\$clsid")) {
+foreach ($key in @("HKCU\Software\Classes\CLSID\$clsid", "HKLM\Software\Classes\CLSID\$clsid")) {
+    foreach ($view in '64', '32') {
+        $text = (cmd.exe /c "reg query `"$key`" /s /reg:$view 2>&1" | Out-String).Trim()
+        Log "reg query $key (registro de $view bits)`n$text"
+    }
+}
+foreach ($key in @('HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\MultiPrint', "HKCU\Software\Classes\AppID\$clsid")) {
     $text = (cmd.exe /c "reg query `"$key`" /s 2>&1" | Out-String).Trim()
     Log "reg query $key`n$text"
 }
-$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-$uac = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue).EnableLUA
-Log "Administrador com token completo: $elevated; EnableLUA: $uac"
+if ($oldHives) {
+    # Gone, or (where both views share the key) replaced by the new registration.
+    $left = @($oldHives | Where-Object { (Get-ItemProperty -LiteralPath "${_}:\Software\Classes\CLSID\$clsid" -ErrorAction SilentlyContinue).'MultiPrint.Teste' })
+    $line = 'registro-antigo-removido: ' + $(if ($left) { "FALHOU (ainda em $($left -join ', '))" } else { "OK ($($oldHives -join ', '))" })
+    Log $line
+    $results.Add($line)
+}
 
 $pdfs = @(Get-ChildItem -Path $Files -Filter *.pdf -File | Sort-Object Name | Select-Object -First 3)
 if ($pdfs.Count -lt 3) { throw "São necessários 3 PDFs em $Files" }
@@ -145,7 +168,7 @@ $folder = $shell.Namespace($Files)
 if ($SmokeTest) {
     $SmokeTest = (Resolve-Path $SmokeTest).Path
     Test-Case 'com-direto' 3 {
-        Start-Process -FilePath $SmokeTest -ArgumentList (@('--com-client-multiprint', '100') + ($pdfs | ForEach-Object { '"' + $_.FullName + '"' })) | Out-Null
+        Start-Process -FilePath $SmokeTest -ArgumentList (@('--com-drop') + ($pdfs | ForEach-Object { '"' + $_.FullName + '"' })) | Out-Null
     }
 }
 
@@ -186,12 +209,13 @@ $explorerCase = {
     [Shot]::Activate($explorer)
     Start-Sleep -Seconds 1
     $root = [Windows.Automation.AutomationElement]::FromHandle($explorer)
-    $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].BaseName
+    # Not named $condition: inside Wait-For that name is its own parameter (PowerShell scopes are dynamic).
+    $byBaseName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].BaseName
+    $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].Name
     $row = Wait-For {
-        $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
+        $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $byBaseName) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
         if (-not $found) {
-            $condition2 = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].Name
-            $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition2) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
+            $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $byName) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
         }
         $found
     } 15 'arquivo na lista do Explorador'

@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Win32;
+using MultiPrint.Native;
 
 namespace MultiPrint.Core
 {
@@ -24,30 +25,24 @@ namespace MultiPrint.Core
                 int major = version.Major, minor = version.Minor, build = version.Build, revision = -1;
                 string release = null, product = null, installation = null;
 
-                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                // Windows 10 and later report 6.2 to programs not marked for them; the registry tells the truth.
+                object majorValue = CurrentVersion("CurrentMajorVersionNumber");
+                if (majorValue is int)
                 {
-                    if (key != null)
-                    {
-                        // Windows 10 and later report 6.2 to programs not marked for them; the registry tells the truth.
-                        object majorValue = key.GetValue("CurrentMajorVersionNumber");
-                        if (majorValue is int)
-                        {
-                            major = (int)majorValue;
-                            object minorValue = key.GetValue("CurrentMinorVersionNumber");
-                            minor = minorValue is int ? (int)minorValue : 0;
-                        }
-
-                        int number;
-                        if (int.TryParse(key.GetValue("CurrentBuildNumber") as string, out number))
-                            build = number;
-                        object ubr = key.GetValue("UBR");
-                        if (ubr is int)
-                            revision = (int)ubr;
-                        release = key.GetValue("DisplayVersion") as string ?? key.GetValue("ReleaseId") as string;
-                        product = key.GetValue("ProductName") as string;
-                        installation = key.GetValue("InstallationType") as string;
-                    }
+                    major = (int)majorValue;
+                    object minorValue = CurrentVersion("CurrentMinorVersionNumber");
+                    minor = minorValue is int ? (int)minorValue : 0;
                 }
+
+                int number;
+                if (int.TryParse(CurrentVersion("CurrentBuildNumber") as string, out number))
+                    build = number;
+                object ubr = CurrentVersion("UBR");
+                if (ubr is int)
+                    revision = (int)ubr;
+                release = CurrentVersion("DisplayVersion") as string ?? CurrentVersion("ReleaseId") as string;
+                product = CurrentVersion("ProductName") as string;
+                installation = CurrentVersion("InstallationType") as string;
 
                 string name;
                 if (string.Equals(installation, "Server", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(product))
@@ -73,6 +68,27 @@ namespace MultiPrint.Core
             catch (Exception)
             {
                 return Environment.OSVersion.VersionString;
+            }
+        }
+
+        private const string CurrentVersionPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+
+        /// <summary>
+        /// A value of HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion, from the 64-bit view on 64-bit Windows:
+        /// MultiPrint is a 32-bit process, and the copy in WOW6432Node need not be complete.
+        /// </summary>
+        private static object CurrentVersion(string name)
+        {
+            try
+            {
+                if (Registry64.IsSeparateView)
+                    return Registry64.GetValue(NativeMethods.HKEY_LOCAL_MACHINE, CurrentVersionPath, name);
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(CurrentVersionPath))
+                    return key != null ? key.GetValue(name) : null;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

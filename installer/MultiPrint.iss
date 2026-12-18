@@ -1,14 +1,14 @@
 ﻿; Instalador do MultiPrint (Inno Setup 6.3 ou mais novo).
 ;
-; Compilar:  ISCC.exe /DAppVersion=1.1.0 installer\MultiPrint.iss
+; Compilar:  ISCC.exe /DAppVersion=1.1.1 installer\MultiPrint.iss
 ; Os arquivos vêm de src\MultiPrint\bin\Release (dotnet build -c Release) ou da pasta passada em /DSourceDir=...
 ;
 ; - Instala sem pedir senha de administrador (só para o usuário atual) ou, se escolhido, para todos os usuários.
-; - Windows 7 SP1, 8.1, 10 e 11 (x86, x64 e ARM64): o mesmo MultiPrint.exe roda em todos.
+; - Windows 7 SP1, 8.1, 10 e 11 (x86, x64 e ARM64): o mesmo MultiPrint.exe (32 bits) roda em todos.
 ; - Adiciona "Imprimir com MultiPrint" ao menu do botão direito dos PDFs, imagens e documentos (e, opcionalmente, das pastas e do "Enviar para").
 
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.1.1"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\src\MultiPrint\bin\Release"

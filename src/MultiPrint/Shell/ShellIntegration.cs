@@ -188,6 +188,7 @@ namespace MultiPrint.Shell
         public static void Apply(bool pdf, bool folder, bool sendTo, bool allUsers)
         {
             string exe = ExecutablePath;
+            DeleteOldComServers(allUsers || IsElevated, exe);
             using (RegistryKey classes = OpenClassesRoot(allUsers, true))
             {
                 if (pdf || folder)
@@ -230,6 +231,7 @@ namespace MultiPrint.Shell
 
         public static void RemoveAll(bool allUsers)
         {
+            DeleteOldComServers(allUsers || IsElevated, ExecutablePath);
             using (RegistryKey classes = OpenClassesRoot(allUsers, true))
             {
                 foreach (string path in FileVerbPaths)
@@ -266,7 +268,8 @@ namespace MultiPrint.Shell
 
             // With UAC turned off, Explorer only finds the COM server registered per machine.
             string machineServer = IsElevated ? GetMachineServerPath() : null;
-            bool repair = serverMissing || (IsElevated && (machineServer == null || !File.Exists(machineServer)));
+            bool repair = serverMissing || (IsElevated && (machineServer == null || !File.Exists(machineServer))) ||
+                          HasOldComServer(IsElevated, exe);
 
             // After an update, the new file types and the new name of the folder item are added too.
             bool filesMissing = pdf && (!IsFileVerbRegisteredForAll() || !VerbTextIs(PdfVerbPath, PdfVerbText));
@@ -291,6 +294,76 @@ namespace MultiPrint.Shell
             }
 
             return changed;
+        }
+
+        // ------------------------------------------------------------------ COM server of MultiPrint 1.1.0 and older
+
+        private static string ComServerKeyPath { get { return @"Software\Classes\CLSID\" + ClsidString; } }
+
+        /// <summary>Written with the COM server since 1.1.1; the 64-bit registration of 1.1.0 and older lacks it.</summary>
+        private const string BitsValue = "Bits";
+        private const string BitsOfThisServer = "32";
+
+        /// <summary>
+        /// The 64-bit view holds an old registration: present, and not ours (where the two views share the key, as in
+        /// Wine, the 64-bit view shows our own registration, with <see cref="BitsValue"/>).
+        /// </summary>
+        private static bool IsOldComServer(IntPtr hive)
+        {
+            return Registry64.KeyExists(hive, ComServerKeyPath) && Registry64.GetString(hive, ComServerKeyPath, BitsValue) != BitsOfThisServer;
+        }
+
+        /// <summary>
+        /// MultiPrint up to 1.1.0 ran as a 64-bit process and registered its COM server in the 64-bit registry view,
+        /// and Windows never accepted that server (see MultiPrint.csproj). MultiPrint now runs as a 32-bit process,
+        /// whose registration lands in the 32-bit view (WOW6432Node), and the old one goes, so that Explorer only
+        /// finds the new one: the user's always, the computer's (<paramref name="machine"/>) when it belongs to this
+        /// exe or to one that no longer exists.
+        /// </summary>
+        private static void DeleteOldComServers(bool machine, string exe)
+        {
+            if (!Registry64.IsSeparateView)
+                return;
+            try
+            {
+                if (IsOldComServer(NativeMethods.HKEY_CURRENT_USER))
+                {
+                    Registry64.DeleteTree(NativeMethods.HKEY_CURRENT_USER, ComServerKeyPath);
+                    Log.Info("Removido o registro de 64 bits do servidor COM (MultiPrint 1.1.0 ou anterior), do usuário");
+                }
+
+                if (machine && OldMachineComServerIsRemovable(exe))
+                {
+                    Registry64.DeleteTree(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath);
+                    Log.Info("Removido o registro de 64 bits do servidor COM (MultiPrint 1.1.0 ou anterior), do computador");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Falha ao remover o registro de 64 bits do servidor COM", ex);
+            }
+        }
+
+        private static bool HasOldComServer(bool machine, string exe)
+        {
+            if (!Registry64.IsSeparateView)
+                return false;
+            try
+            {
+                return IsOldComServer(NativeMethods.HKEY_CURRENT_USER) || (machine && OldMachineComServerIsRemovable(exe));
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static bool OldMachineComServerIsRemovable(string exe)
+        {
+            if (!IsOldComServer(NativeMethods.HKEY_LOCAL_MACHINE))
+                return false;
+            string server = ParseExecutable(Registry64.GetString(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath + @"\LocalServer32", null));
+            return server == null || !File.Exists(server) || SamePath(server, exe);
         }
 
         // ------------------------------------------------------------------ elevated Explorer (UAC turned off)
@@ -375,6 +448,7 @@ namespace MultiPrint.Shell
             {
                 clsid.SetValue(null, "MultiPrint");
                 clsid.SetValue("AppID", ClsidString);
+                clsid.SetValue(BitsValue, BitsOfThisServer); // tells this registration from the 64-bit one of 1.1.0
                 using (RegistryKey server = clsid.CreateSubKey("LocalServer32"))
                     server.SetValue(null, "\"" + exe + "\"");
             }

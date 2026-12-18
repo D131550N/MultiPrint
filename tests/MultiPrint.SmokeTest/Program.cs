@@ -16,8 +16,7 @@ namespace MultiPrint.SmokeTest
     ///   printer: printer used for the print tests (default printer if omitted)
     ///   --spool: also sends one real job to the printer queue (not only to a file)
     ///   --no-printer: skips the printer tests (build machines without printers)
-    ///   --com-drop file...: drops the files on MultiPrint's context-menu COM server
-    ///   --com-server mode log / --com-client seconds file...: see ComServerExperiment
+    ///   --com-drop file...: drops the files on MultiPrint's context-menu COM server, as Explorer does
     /// </summary>
     internal static class Program
     {
@@ -33,19 +32,6 @@ namespace MultiPrint.SmokeTest
         [STAThread]
         private static int Main(string[] args)
         {
-            if (args.Length > 2 && args[0] == "--com-server")
-                return ComServerExperiment.RunServer(args[1], args[2]);
-
-            if (args.Length > 2 && (args[0] == "--com-client" || args[0] == "--com-client-multiprint"))
-            {
-                var dropped = new string[args.Length - 2];
-                Array.Copy(args, 2, dropped, 0, dropped.Length);
-                for (int i = 0; i < dropped.Length; i++)
-                    dropped[i] = Path.GetFullPath(dropped[i]);
-                Guid target = args[0] == "--com-client" ? ComServerExperiment.Clsid : MultiPrint.Shell.ComServer.DropTargetClsid;
-                return ComServerExperiment.RunClient(target, int.Parse(args[1]), dropped);
-            }
-
             if (args.Length > 1 && args[0] == "--com-drop")
             {
                 var files = new string[args.Length - 1];
@@ -69,6 +55,7 @@ namespace MultiPrint.SmokeTest
             Directory.CreateDirectory(outDir);
 
             Console.WriteLine("CLR " + Environment.Version + ", " + (IntPtr.Size * 8) + " bits, " + Environment.OSVersion);
+            Console.WriteLine("Sobre o MultiPrint: " + MultiPrint.Core.SystemInfo.WindowsDescription() + "; " + MultiPrint.Core.SystemInfo.DotNetDescription());
             try
             {
                 TestPageRange();

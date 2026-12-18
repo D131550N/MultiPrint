@@ -7,9 +7,10 @@ namespace MultiPrint.Shell
     /// <summary>
     /// The local COM server behind "Imprimir com MultiPrint" (the "DropTarget" verb method): Explorer creates the
     /// drop target through the class factory and calls Drop once, with a data object holding EVERY selected item.
-    /// Both objects are <see cref="NativeComObject"/>s (see there why not .NET objects). They serve the apartment
-    /// of the thread that calls <see cref="Register"/>: on the UI thread, Explorer's calls arrive through its
-    /// message loop, one at a time, and so do the paths handed to the receiver.
+    /// Both objects are <see cref="NativeComObject"/>s. They serve the apartment of the thread that calls
+    /// <see cref="Register"/>: on the UI thread, Explorer's calls arrive through its message loop, one at a time,
+    /// and so do the paths handed to the receiver.
+    /// Windows only accepts this server since MultiPrint.exe is built for x86: see MultiPrint.csproj.
     /// </summary>
     internal sealed class DropServer
     {
@@ -58,13 +59,14 @@ namespace MultiPrint.Shell
         }
 
         /// <summary>Offers the class to COM (CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE). Returns the HRESULT.</summary>
-        public int Register(uint context = NativeMethods.CLSCTX_LOCAL_SERVER)
+        public int Register()
         {
             if (_cookie != 0)
                 return S_OK;
             Guid clsid = _clsid;
             uint cookie;
-            int hr = NativeMethods.CoRegisterClassObject(ref clsid, _factory.Pointer, context, NativeMethods.REGCLS_MULTIPLEUSE, out cookie);
+            int hr = NativeMethods.CoRegisterClassObject(ref clsid, _factory.Pointer, NativeMethods.CLSCTX_LOCAL_SERVER,
+                NativeMethods.REGCLS_MULTIPLEUSE, out cookie);
             if (hr >= 0)
                 _cookie = cookie;
             return hr;

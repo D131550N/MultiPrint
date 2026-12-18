@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
 using MultiPrint.Core;
+using MultiPrint.Native;
 
 namespace MultiPrint.Printing
 {
@@ -660,6 +661,19 @@ namespace MultiPrint.Printing
                 return _libreOffice;
 
             var folders = new List<string>();
+
+            // A 64-bit LibreOffice registers in the 64-bit view, which this 32-bit process does not see by itself.
+            try
+            {
+                string native = Registry64.GetString(NativeMethods.HKEY_LOCAL_MACHINE, @"SOFTWARE\LibreOffice\UNO\InstallPath", null);
+                if (!string.IsNullOrEmpty(native))
+                    folders.Add(native);
+            }
+            catch (Exception)
+            {
+                // Not readable: try the other places.
+            }
+
             foreach (string key in new[] { @"SOFTWARE\LibreOffice\UNO\InstallPath", @"SOFTWARE\WOW6432Node\LibreOffice\UNO\InstallPath" })
             {
                 try

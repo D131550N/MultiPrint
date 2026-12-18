@@ -5,13 +5,9 @@ namespace MultiPrint.Shell
 {
     /// <summary>
     /// A COM object built by hand, the way a C program builds one: a pointer to a table of function pointers,
-    /// answering QueryInterface for IUnknown and one interface only.
-    ///
-    /// Why not a .NET object: handed to CoRegisterClassObject as is (a COM-callable wrapper), it is accepted, yet on
-    /// current Windows the DCOM service never sees the registration (System event 10010, "did not register with
-    /// DCOM within the required timeout"). Explorer then waits two minutes for the class and gives up, and the
-    /// window opened by the context menu stays empty. The same class built in C, or like this, answers at once.
-    ///
+    /// answering QueryInterface for IUnknown and one interface only. No .NET object (a COM-callable wrapper, which
+    /// is agile) is handed to COM: like the objects of a C server, these belong to the apartment of the thread that
+    /// registers them, and Explorer's calls reach them on that thread, through its message loop.
     /// The object lives as long as the process: AddRef and Release only count, nothing is ever freed.
     /// </summary>
     internal sealed class NativeComObject
