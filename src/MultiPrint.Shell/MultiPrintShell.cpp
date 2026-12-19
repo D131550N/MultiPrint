@@ -9,7 +9,7 @@
 // GetState shows the command only where the classic verb is registered, so the Options dialog and --unregister
 // rule both menus. Invoke writes the selected paths to a list in the temporary folder, one per line, and starts
 // MultiPrint.exe --lista <file>, which shows them (in the window already open, if there is one), as
-// MultiPrint.Menu.exe does for the classic verb.
+// MultiPrint.Menu.exe does for the classic verb; MultiPrint.exe then runs outside the package (see StartProgram).
 //
 // Plain Win32 and COM, no C++ library. Built for x64 and ARM64 by build/build-menu-windows-11.ps1 (MSVC);
 // also compiles with MinGW-w64.
@@ -380,7 +380,54 @@ static bool WriteList(const Utf8Text& text, wchar_t* list, size_t capacity)
     return ok;
 }
 
+#ifndef PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY
+#define PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY 0x00020012 // ProcThreadAttributeValue(18, FALSE, TRUE, FALSE)
+#endif
+#ifndef PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE
+#define PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE 0x01
+#endif
+
+// An attribute list that takes the processes MultiPrint.exe starts out of the package of this command (see
+// StartProgram), or null where Windows does not accept it. Freed with FreeBreakaway.
+static LPPROC_THREAD_ATTRIBUTE_LIST NewBreakaway(DWORD* policy)
+{
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    if (size == 0)
+        return nullptr;
+    LPPROC_THREAD_ATTRIBUTE_LIST list = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, size));
+    if (list == nullptr)
+        return nullptr;
+    if (!InitializeProcThreadAttributeList(list, 1, 0, &size))
+    {
+        HeapFree(GetProcessHeap(), 0, list);
+        return nullptr;
+    }
+    *policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE;
+    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, policy, sizeof(*policy), nullptr, nullptr))
+    {
+        DeleteProcThreadAttributeList(list);
+        HeapFree(GetProcessHeap(), 0, list);
+        return nullptr;
+    }
+    return list;
+}
+
+static void FreeBreakaway(LPPROC_THREAD_ATTRIBUTE_LIST list)
+{
+    if (list == nullptr)
+        return;
+    DeleteProcThreadAttributeList(list);
+    HeapFree(GetProcessHeap(), 0, list);
+}
+
 // MultiPrint.exe --lista "<list>", from its own folder.
+//
+// This DLL runs in the package of the menu, and Windows starts the processes of a packaged process in its package
+// too: Remove-AppxPackage (the option turned off in Opções, an update) would then close MultiPrint along with it,
+// in the middle of a print. PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE makes the processes that
+// MultiPrint.exe starts leave the package; finding itself in the package, MultiPrint.exe starts itself again and
+// leaves (Windows11Menu.StartOutsidePackage).
 static bool StartProgram(const wchar_t* list)
 {
     wchar_t folder[PathCapacity];
@@ -400,13 +447,30 @@ static bool StartProgram(const wchar_t* list)
         return false;
     }
 
-    STARTUPINFOW startup;
+    STARTUPINFOEXW startup;
     ZeroMemory(&startup, sizeof(startup));
-    startup.cb = sizeof(startup);
+    startup.StartupInfo.cb = sizeof(startup);
+    DWORD policy = 0;
+    startup.lpAttributeList = NewBreakaway(&policy);
+    if (startup.lpAttributeList == nullptr)
+        LogError(L"sem a pol\u00edtica que tira do pacote os processos do MultiPrint.exe", GetLastError());
     PROCESS_INFORMATION process;
     ZeroMemory(&process, sizeof(process));
-    if (!CreateProcessW(program, command, nullptr, nullptr, FALSE, 0, nullptr, folder, &startup, &process))
+    DWORD flags = startup.lpAttributeList != nullptr ? EXTENDED_STARTUPINFO_PRESENT : 0;
+    BOOL started = CreateProcessW(program, command, nullptr, nullptr, FALSE, flags, nullptr, folder, &startup.StartupInfo, &process);
+    if (!started && startup.lpAttributeList != nullptr)
+    {
+        // Without the policy, MultiPrint still opens (in the package).
+        LogError(L"CreateProcess com a pol\u00edtica de sa\u00edda do pacote", GetLastError());
+        started = CreateProcessW(program, command, nullptr, nullptr, FALSE, 0, nullptr, folder, &startup.StartupInfo, &process);
+    }
+    DWORD error = GetLastError();
+    FreeBreakaway(startup.lpAttributeList);
+    if (!started)
+    {
+        SetLastError(error);
         return false;
+    }
     AllowSetForegroundWindow(process.dwProcessId);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);

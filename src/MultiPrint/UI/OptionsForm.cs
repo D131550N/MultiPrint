@@ -14,6 +14,11 @@ namespace MultiPrint.UI
         private readonly CheckBox _pdfMenu;
         private readonly CheckBox _folderMenu;
         private readonly CheckBox _sendTo;
+        private readonly CheckBox _windows11; // null where the first menu of Windows 11 is not available
+        private readonly Label _working;
+        private readonly Button _ok;
+        private readonly Button _cancel;
+        private bool _busy;
         private readonly CheckBox _subfolders;
         private readonly CheckBox _confirm;
         private readonly CheckBox _sort;
@@ -63,15 +68,41 @@ namespace MultiPrint.UI
             _sendTo = Check("Adicionar o MultiPrint ao menu \"Enviar para\"", ShellIntegration.IsSendToRegistered());
             layout.Controls.Add(_pdfMenu);
             layout.Controls.Add(_folderMenu);
-            layout.Controls.Add(_sendTo);
 
+            // Windows 11: the same items in the first menu, before "Mostrar mais opções" (see Windows11Menu).
+            string exe = ShellIntegration.ExecutablePath;
             var notes = new List<string>();
-            if (Windows11Menu.IsWindows11)
+            if (Windows11Menu.IsAvailable(exe))
             {
-                notes.Add(Windows11Menu.IsRegistered()
-                    ? "No Windows 11, os dois primeiros itens aparecem logo no primeiro menu do botão direito; o \"Enviar para\" fica em \"Mostrar mais opções\"."
-                    : "No Windows 11, estes itens aparecem no menu clássico: clique em \"Mostrar mais opções\" ou segure Shift ao clicar com o botão direito.");
+                bool active = Windows11Menu.IsActive(exe);
+                bool wanted = settings.GetBool(Windows11Menu.SettingName, false);
+                _windows11 = Check("Mostrar esses itens logo no primeiro menu do Windows 11", active || wanted);
+                _windows11.Image = Icons.Shield(Ui.S(16));
+                _windows11.TextImageRelation = TextImageRelation.TextBeforeImage;
+                layout.Controls.Add(_windows11);
+                string text;
+                if (active)
+                    text = "O \"Enviar para\" continua em \"Mostrar mais opções\".";
+                else if (wanted)
+                    text = "Esta versão do MultiPrint ainda precisa da permissão de administrador: clique em OK e o Windows vai pedi-la.";
+                else
+                    text = "Ao ligar, o Windows pede a permissão de administrador (e de novo a cada nova versão do MultiPrint). " +
+                           "Sem isso, os itens ficam em \"Mostrar mais opções\".";
+                var menuHint = Ui.Hint(text);
+                menuHint.MaximumSize = new Size(Ui.S(520), 0);
+                menuHint.Margin = Ui.P(24, 0, 0, 4);
+                layout.Controls.Add(menuHint);
+                EventHandler follow = (s, e) => _windows11.Enabled = _pdfMenu.Checked || _folderMenu.Checked;
+                _pdfMenu.CheckedChanged += follow;
+                _folderMenu.CheckedChanged += follow;
+                follow(null, EventArgs.Empty);
             }
+            else if (Windows11Menu.IsWindows11)
+            {
+                notes.Add("No Windows 11, estes itens aparecem no menu clássico: clique em \"Mostrar mais opções\" ou segure Shift ao clicar com o botão direito.");
+            }
+
+            layout.Controls.Add(_sendTo);
 
             if (ShellIntegration.PdfVerbOnlyForAllUsers || ShellIntegration.FolderVerbOnlyForAllUsers)
                 notes.Add("A integração foi instalada para todos os usuários; para removê-la, desinstale o MultiPrint.");
@@ -109,17 +140,31 @@ namespace MultiPrint.UI
             layout.Controls.Add(_confirm);
             layout.Controls.Add(_updates);
 
+            _working = Ui.Hint(string.Empty);
+            _working.Visible = false;
+            _working.MaximumSize = new Size(Ui.S(520), 0);
+            _working.Margin = Ui.P(4, 12, 0, 0);
+            layout.Controls.Add(_working);
+
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = Ui.P(0, 16, 0, 0) };
-            var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = Ui.S(88, 28) };
-            var ok = new Button { Text = "OK", AutoSize = true, MinimumSize = Ui.S(88, 28) };
-            ok.Click += OnOk;
-            buttons.Controls.Add(cancel);
-            buttons.Controls.Add(ok);
+            _cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = Ui.S(88, 28) };
+            _ok = new Button { Text = "OK", AutoSize = true, MinimumSize = Ui.S(88, 28) };
+            _ok.Click += OnOk;
+            buttons.Controls.Add(_cancel);
+            buttons.Controls.Add(_ok);
             layout.Controls.Add(buttons);
 
             Controls.Add(layout);
-            AcceptButton = ok;
-            CancelButton = cancel;
+            AcceptButton = _ok;
+            CancelButton = _cancel;
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            // Windows may be asking for the administrator rights: the dialog waits for the answer.
+            if (_busy)
+                e.Cancel = true;
+            base.OnFormClosing(e);
         }
 
         private static CheckBox Check(string text, bool value)
@@ -129,6 +174,8 @@ namespace MultiPrint.UI
 
         private void OnOk(object sender, EventArgs e)
         {
+            if (_busy)
+                return;
             _settings.SetBool("IncludeSubfolders", _subfolders.Checked);
             _settings.SetBool("Folder.Pdf", _folderPdf.Checked);
             _settings.SetBool("Folder.Images", _folderImages.Checked);
@@ -140,6 +187,8 @@ namespace MultiPrint.UI
             _settings.SetBool("Integration.Pdf", _pdfMenu.Checked);
             _settings.SetBool("Integration.Folder", _folderMenu.Checked);
             _settings.SetBool("Integration.SendTo", _sendTo.Checked);
+            if (_windows11 != null)
+                _settings.SetBool(Windows11Menu.SettingName, _windows11.Checked);
             _settings.Save();
 
             try
@@ -158,8 +207,46 @@ namespace MultiPrint.UI
                 Cursor = Cursors.Default;
             }
 
+            if (_windows11 != null)
+            {
+                string exe = ShellIntegration.ExecutablePath;
+                bool wanted = _windows11.Checked && (_pdfMenu.Checked || _folderMenu.Checked);
+                if (wanted ? !Windows11Menu.IsActive(exe) : Windows11Menu.RegisteredPackage() != null)
+                {
+                    ChangeWindows11Menu(wanted);
+                    return;
+                }
+            }
+
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        /// <summary>In the background, the dialog waiting (and closing) once it is done; Windows may ask for the administrator rights.</summary>
+        private void ChangeWindows11Menu(bool on)
+        {
+            _busy = true;
+            _ok.Enabled = false;
+            _cancel.Enabled = false;
+            UseWaitCursor = true;
+            _working.Text = on
+                ? "Pondo o MultiPrint no primeiro menu do Windows 11... Se o Windows pedir, dê a permissão de administrador."
+                : "Tirando o MultiPrint do primeiro menu do Windows 11...";
+            _working.Visible = true;
+            Windows11MenuUi.Change(this, on, (result, error) =>
+            {
+                _busy = false;
+                UseWaitCursor = false;
+                if (on && (result == Windows11Menu.Result.Cancelled || result == Windows11Menu.Result.Failed))
+                {
+                    _settings.SetBool(Windows11Menu.SettingName, false);
+                    _settings.Save();
+                    Windows11MenuUi.Report(this, result, error);
+                }
+
+                DialogResult = DialogResult.OK;
+                Close();
+            });
         }
     }
 }

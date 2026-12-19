@@ -81,7 +81,8 @@ namespace MultiPrint.UI
         private RadioButton _allPages, _somePages;
         private TextBox _rangeText;
         private Label _summaryLabel, _statusLabel;
-        private UpdateBar _updateBar;
+        private NoticeBar _updateBar;
+        private NoticeBar _menuBar;
         private ProgressBar _progress;
         private Button _printButton, _cancelButton, _coffeeButton;
         private ToolTip _toolTip;
@@ -145,14 +146,27 @@ namespace MultiPrint.UI
             BuildSettingsPanel();
             content.Controls.Add(_settingsScroll, 1, 0);
 
-            // Docked in reverse order: the toolbar on top, the new-version bar below it.
-            _updateBar = new UpdateBar(_toolTip);
-            _updateBar.DownloadClicked += (s, e) => DownloadUpdate();
-            _updateBar.SkipClicked += (s, e) => SkipUpdate();
+            // Docked in reverse order: the toolbar on top, the new-version bar below it, then the one of the first
+            // menu of Windows 11.
+            _updateBar = new NoticeBar(_toolTip, Icons.Download(Ui.S(20)), "Baixar no GitHub",
+                "Abre a página da nova versão no GitHub, com o instalador e a versão portátil.",
+                "Ignorar esta versão", "Não avisar mais sobre esta versão; as próximas continuam sendo avisadas.",
+                "Fechar (o aviso volta amanhã)");
+            _updateBar.ActionClicked += (s, e) => DownloadUpdate();
+            _updateBar.LinkClicked += (s, e) => SkipUpdate();
             _updateBar.CloseClicked += (s, e) => _updateBar.Visible = false;
+
+            _menuBar = new NoticeBar(_toolTip, Icons.Shield(Ui.S(20)), "Permitir",
+                "O Windows pede a permissão de administrador; com ela, o item continua no primeiro menu.",
+                "Tirar do primeiro menu", "O item fica só em \"Mostrar mais opções\", como no Windows 10.",
+                "Fechar (o aviso volta quando o MultiPrint abrir de novo)");
+            _menuBar.ActionClicked += (s, e) => AllowWindows11Menu();
+            _menuBar.LinkClicked += (s, e) => LeaveWindows11Menu();
+            _menuBar.CloseClicked += (s, e) => _menuBar.Visible = false;
 
             Controls.Add(content);
             Controls.Add(bottom);
+            Controls.Add(_menuBar);
             Controls.Add(_updateBar);
             Controls.Add(_toolbar);
             ResumeLayout(true);
@@ -748,15 +762,17 @@ namespace MultiPrint.UI
             bool pdf = _settings.GetBool("Integration.Pdf", true);
             bool folder = _settings.GetBool("Integration.Folder", ShellIntegration.GetMachineDefault("Integration.Folder", true));
             bool sendTo = _settings.GetBool("Integration.SendTo", ShellIntegration.GetMachineDefault("Integration.SendTo", true));
-            if (!pdf && !folder && !sendTo)
+            bool windows11 = _settings.GetBool(Windows11Menu.SettingName, false);
+            if (!pdf && !folder && !sendTo && !Windows11Menu.IsWindows11)
                 return;
 
             RunInBackground(true, () =>
             {
                 bool changed = false;
+                var menu = Windows11Menu.Result.Unchanged;
                 try
                 {
-                    changed = ShellIntegration.EnsureRegistered(pdf, folder, sendTo);
+                    changed = ShellIntegration.EnsureRegistered(pdf, folder, sendTo, windows11, out menu);
                 }
                 catch (Exception ex)
                 {
@@ -765,7 +781,50 @@ namespace MultiPrint.UI
 
                 if (changed)
                     OnUi(() => SetStatus("Pronto: \"" + ShellIntegration.PdfVerbText + "\" foi adicionado ao menu do botão direito dos arquivos."));
+                if (menu == Windows11Menu.Result.NeedsAdministrator)
+                {
+                    // After an update: the package of the previous version still works until the user allows the new one.
+                    OnUi(() => _menuBar.ShowNotice(
+                        "Esta versão precisa da permissão de administrador para continuar no primeiro menu do Windows 11.", null));
+                }
             });
+        }
+
+        /// <summary>"Permitir" of the notice: Windows asks for the administrator rights, then the package of this version is registered.</summary>
+        private void AllowWindows11Menu()
+        {
+            _menuBar.Enabled = false;
+            SetStatus("Aguardando a permissão do Windows para o primeiro menu do Windows 11...");
+            Windows11MenuUi.Change(this, true, (result, error) =>
+            {
+                _menuBar.Enabled = true;
+                if (result == Windows11Menu.Result.Cancelled)
+                {
+                    SetStatus(Windows11MenuUi.RefusedText);
+                    return;
+                }
+
+                _menuBar.Visible = false;
+                if (result == Windows11Menu.Result.Failed)
+                {
+                    SetStatus(string.Empty);
+                    Windows11MenuUi.Report(this, result, error);
+                }
+                else
+                {
+                    SetStatus("Pronto: o MultiPrint continua no primeiro menu do Windows 11.");
+                }
+            });
+        }
+
+        /// <summary>"Tirar do primeiro menu" of the notice: the option goes off, as in Opções.</summary>
+        private void LeaveWindows11Menu()
+        {
+            _settings.SetBool(Windows11Menu.SettingName, false);
+            _settings.Save();
+            _menuBar.Visible = false;
+            Windows11MenuUi.Change(this, false, (result, error) =>
+                SetStatus("O MultiPrint saiu do primeiro menu do Windows 11; ele continua em \"Mostrar mais opções\"."));
         }
 
         // ================================================================== files coming from outside
@@ -2359,7 +2418,11 @@ namespace MultiPrint.UI
             using (var form = new OptionsForm(_settings))
             {
                 if (form.ShowDialog(this) == DialogResult.OK)
+                {
                     SetStatus("Opções salvas.");
+                    if (_menuBar.Visible && (!_settings.GetBool(Windows11Menu.SettingName, false) || Windows11Menu.IsActive(ShellIntegration.ExecutablePath)))
+                        _menuBar.Visible = false;
+                }
             }
         }
 
@@ -2412,23 +2475,24 @@ namespace MultiPrint.UI
                     if (_settings.GetString("Update.Skip", string.Empty) == latest.Version.ToString(3))
                         return;
                     Log.Info("Nova versão disponível: " + latest.Version.ToString(3));
-                    _updateBar.ShowRelease(latest, current);
+                    _updateBar.ShowNotice("Nova versão do MultiPrint: " + latest.Version.ToString(3) + ". Você está usando a " + current.ToString(3) + ".", latest);
                 });
             });
         }
 
         private void DownloadUpdate()
         {
-            ReleaseInfo release = _updateBar.Release;
+            var release = _updateBar.Subject as ReleaseInfo;
             Ui.OpenInBrowser(this, release != null ? release.PageUrl : UpdateChecker.LatestPage);
             _updateBar.Visible = false;
         }
 
         private void SkipUpdate()
         {
-            if (_updateBar.Release != null)
+            var release = _updateBar.Subject as ReleaseInfo;
+            if (release != null)
             {
-                _settings.SetString("Update.Skip", _updateBar.Release.Version.ToString(3));
+                _settings.SetString("Update.Skip", release.Version.ToString(3));
                 _settings.Save();
             }
 

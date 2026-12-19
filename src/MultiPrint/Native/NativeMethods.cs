@@ -62,6 +62,9 @@ namespace MultiPrint.Native
 
         public const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
+        /// <summary>The user said no to the question of Windows (UAC) for running a program as administrator.</summary>
+        public const int ERROR_CANCELLED = 1223;
+
         [DllImport("kernel32.dll")]
         public static extern IntPtr GlobalLock(IntPtr hMem);
 

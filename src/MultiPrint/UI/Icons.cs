@@ -640,6 +640,19 @@ namespace MultiPrint.UI
             return path;
         }
 
+        /// <summary>The shield of Windows: the action asks for the administrator rights.</summary>
+        public static Bitmap Shield(int size)
+        {
+            var bitmap = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawIcon(SystemIcons.Shield, new Rectangle(0, 0, size, size));
+            }
+
+            return bitmap;
+        }
+
         /// <summary>A new version: a blue circle with a white arrow pointing down.</summary>
         public static Bitmap Download(int size)
         {

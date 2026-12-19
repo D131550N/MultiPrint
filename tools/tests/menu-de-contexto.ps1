@@ -7,7 +7,9 @@
 # Each case starts from no MultiPrint running (or from one open window), invokes the verb on files and checks
 # that they arrive in the list. It changes the MultiPrint settings of the current user: meant for build servers.
 # On Windows 11 (and Windows Server 2025) it also checks "Imprimir com MultiPrint" in the first menu of the
-# Explorer, the one shown by a plain right click (the identity package of installer\menu-windows-11).
+# Explorer, the one shown by a plain right click: off by default, turned on as Opções does (--windows11-menu). The
+# session must have a full administrator token, as on build servers: Windows then asks nothing when MultiPrint runs
+# itself as administrator to trust the certificate of the menu.
 param(
     [Parameter(Mandatory = $true)][string]$App,
     [Parameter(Mandatory = $true)][string]$Files,
@@ -116,7 +118,8 @@ function Test-Case([string]$Name, [int]$Expected, [scriptblock]$Invoke, [switch]
     $all = @(Get-Process MultiPrint -ErrorAction SilentlyContinue | ForEach-Object Id)
     $menus = @(Get-Process MultiPrint.Menu -ErrorAction SilentlyContinue | ForEach-Object Id)
     Log "Processos do MultiPrint agora: $($all -join ', '); do MultiPrint.Menu: $($menus -join ', ')"
-    Log "Log do MultiPrint:`n$(New-LogLines $offset)"
+    $script:lastLog = New-LogLines $offset
+    Log "Log do MultiPrint:`n$script:lastLog"
     $line = "{0}: {1} ({2})" -f $Name, $(if ($ok) { 'OK' } else { 'FALHOU' }), $detail
     Log $line
     $script:results.Add($line)
@@ -178,29 +181,46 @@ if ($oldHives) {
     $results.Add($line)
 }
 
-# Windows 11: the identity package that puts the item in the first menu, registered by --register.
+# Windows 11: the first menu is an option of Opções, off until the user turns it on; --register alone (what the
+# installer runs) leaves it off.
 $windows11 = [Environment]::OSVersion.Version.Build -ge 22000
-if ($windows11) {
-    $package = Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11'
-    Log "Get-AppxPackage MultiPrint.MenuDoWindows11:`n$(($package | Format-List Name, PackageFullName, Status, SignatureKind, InstallLocation, IsDevelopmentMode | Out-String).Trim())"
-    $trusted = @(Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object { $_.Subject -eq 'CN=MultiPrint' } | ForEach-Object { "$($_.Thumbprint) (até $($_.NotAfter.ToString('yyyy-MM-dd')))" })
-    Log "Certificados CN=MultiPrint em CurrentUser\TrustedPeople: $($trusted -join '; ')"
-    Log "Estado gravado: $((Get-ItemProperty 'HKCU:\Software\MultiPrint' -ErrorAction SilentlyContinue).MenuDoWindows11)"
-    $line = 'pacote-so-para-o-usuario: ' + $(if ($package -and "$($package.Status)" -eq 'Ok') { "OK ($($package.PackageFullName))" } else { 'FALHOU' })
+function Get-MenuPackage { Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11' }
+function Get-MachineCertificates { @(Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object { $_.Subject -eq 'CN=MultiPrint' }) }
+
+# How many of the two classic verbs (on PDFs, on folders) are hidden from the menus (ProgrammaticAccessOnly).
+function Get-HiddenVerbs {
+    @('SystemFileAssociations\.pdf\shell\MultiPrint', 'Directory\shell\MultiPrint') | Where-Object {
+        $values = Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\$_" -ErrorAction SilentlyContinue
+        $values -and ($values.PSObject.Properties.Name -contains 'ProgrammaticAccessOnly')
+    } | Measure-Object | Select-Object -ExpandProperty Count
+}
+
+function Log-Windows11([string]$When) {
+    $p = Get-MenuPackage
+    Log ("Menu do Windows 11 ($When): pacote " + $(if ($p) { "$($p.PackageFullName) ($($p.Status))" } else { 'nenhum' }) +
+        "; certificados CN=MultiPrint no computador: $((Get-MachineCertificates | ForEach-Object Thumbprint) -join ', ')" +
+        "; estado: $((Get-ItemProperty 'HKCU:\Software\MultiPrint' -ErrorAction SilentlyContinue).MenuDoWindows11)" +
+        "; itens clássicos escondidos: $(Get-HiddenVerbs) de 2")
+}
+
+function Add-Line([string]$Name, [bool]$Ok, [string]$Detail) {
+    $line = '{0}: {1} ({2})' -f $Name, $(if ($Ok) { 'OK' } else { 'FALHOU' }), $Detail
     Log $line
-    $results.Add($line)
-    if (-not $package) {
-        # Experiment: the signature trusted for the whole computer, as a certificate of a known authority would be.
-        $cer = Join-Path (Split-Path $App) 'menu-windows-11\MultiPrint.cer'
-        Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-        $offset = Log-Length
-        Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
-        Log "Certificado confiado para o computador (LocalMachine\TrustedPeople) e registrado de novo. Log do MultiPrint:`n$(New-LogLines $offset)"
-        $package = Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11'
-        $line = 'pacote-com-certificado-no-computador: ' + $(if ($package -and "$($package.Status)" -eq 'Ok') { "OK ($($package.PackageFullName))" } else { 'FALHOU' })
-        Log $line
-        $results.Add($line)
-    }
+    $script:results.Add($line)
+}
+
+# Runs MultiPrint.exe with $Arguments and waits: returns its exit code; the lines it logged go to $script:lastLog.
+function Invoke-MultiPrint([string[]]$Arguments, [string]$What) {
+    $offset = Log-Length
+    $process = Start-Process -FilePath $App -ArgumentList $Arguments -Wait -PassThru
+    $script:lastLog = New-LogLines $offset
+    Log "$What (MultiPrint $($Arguments -join ' '): código $($process.ExitCode)). Log do MultiPrint:`n$script:lastLog"
+    return $process.ExitCode
+}
+
+if ($windows11) {
+    Log-Windows11 'depois do --register'
+    Add-Line 'desligado-por-padrao' (-not (Get-MenuPackage) -and (Get-HiddenVerbs) -eq 0) "pacote: $((Get-MenuPackage).PackageFullName); itens clássicos escondidos: $(Get-HiddenVerbs)"
 }
 
 $pdfs = @(Get-ChildItem -Path $Files -Filter *.pdf -File | Sort-Object Name | Select-Object -First 3)
@@ -228,12 +248,12 @@ Test-Case 'verbo-um-arquivo' 1 {
 }
 
 # ---------------------------------------------------------------- 2. Explorer window: select three files, right click, click the item
-# Selects $Names in an Explorer window of the test folder (the first one focused); returns where the first one is.
-function Select-InExplorer([string[]]$Names) {
-    $folderName = Split-Path $Files -Leaf
+# Selects $Names in an Explorer window of $Folder (the first one focused); returns where the first one is.
+function Select-InExplorer([string[]]$Names, [string]$Folder = $Files) {
+    $folderName = Split-Path $Folder -Leaf
     $explorer = [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1
     if (-not $explorer) {
-        Start-Process explorer.exe -ArgumentList "`"$Files`""
+        Start-Process explorer.exe -ArgumentList "`"$Folder`""
         $explorer = Wait-For { [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1 } 30 'Explorador de Arquivos'
         Start-Sleep -Seconds 2
     }
@@ -241,7 +261,7 @@ function Select-InExplorer([string[]]$Names) {
     [Shot]::Move($explorer, 40, 40, [Math]::Min(1000, $screen.Width - 80), [Math]::Min(640, $screen.Height - 80))
     $view = $null
     foreach ($w in $shell.Windows()) {
-        try { if ($w.Document.Folder.Self.Path -eq $Files) { $view = $w.Document } } catch { }
+        try { if ($w.Document.Folder.Self.Path -eq $Folder) { $view = $w.Document } } catch { }
     }
     if (-not $view) { throw 'Janela do Explorador sem a pasta de teste' }
     try { $view.CurrentViewMode = 4 } catch { }
@@ -268,21 +288,26 @@ function Select-InExplorer([string[]]$Names) {
     return $row.Current.BoundingRectangle
 }
 
-$explorerCase = {
-    $r = Select-InExplorer ($pdfs | ForEach-Object Name)
+# Shift + right click on $Names (in $Folder) and a click on the item: the classic menu, the one of "Mostrar mais
+# opções" on Windows 11. $script:classicCount: how many times the item was there.
+function Invoke-ClassicMenu([string[]]$Names, [string]$Folder = $Files, [string]$Picture = 'menu-antes-do-clique') {
+    $r = Select-InExplorer $Names $Folder
     [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
     $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
     Start-Sleep -Milliseconds 800
     $items = [Shot]::MenuItems($menu)
     Log "Menu: $items"
-    # On Windows 11 the item of the identity package may show here as well as the classic one.
-    Log "Itens `"Imprimir com MultiPrint`" no menu clássico: $(([regex]::Matches($items, 'Imprimir com MultiPrint')).Count)"
+    $script:classicCount = ([regex]::Matches($items, 'Imprimir com MultiPrint')).Count
+    Log "Itens `"Imprimir com MultiPrint`" no menu clássico: $script:classicCount"
     $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
     if ($entry.Width -le 0) { [Shot]::Keys(0, 0x1B); throw 'Item "Imprimir com MultiPrint" não está no menu' }
-    Save-Screen 'menu-antes-do-clique'
+    Save-Screen $Picture
     [Shot]::LeftClick([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
 }
+$explorerCase = { Invoke-ClassicMenu ($pdfs | ForEach-Object Name) }
+$script:classicCount = 0
 Test-Case 'explorador-tres-arquivos' 3 $explorerCase
+Add-Line 'item-uma-vez-no-menu-classico' ($script:classicCount -eq 1) "$script:classicCount vez(es)"
 
 # ---------------------------------------------------------------- 3. the same, with MultiPrint already open (empty)
 Stop-MultiPrint
@@ -362,7 +387,69 @@ function Restart-Explorer {
     $script:shell = New-Object -ComObject Shell.Application
 }
 
+# The first menu opened on $Names; returns its items, with no click on them (then Esc).
+function Get-FirstMenu([string[]]$Names, [string]$Picture) {
+    $r = Select-InExplorer $Names
+    [Shot]::RightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
+    try {
+        Wait-For { Get-FirstMenuItems | Where-Object { $_ -match 'more options|mais opções' } } 15 '"Mostrar mais opções" no primeiro menu' | Out-Null
+        Start-Sleep -Milliseconds 800
+        $shown = @(Get-FirstMenuItems)
+        Log "Primeiro menu ($($script:menuWindowClass)): $($shown -join ' | ')"
+        Save-Screen $Picture
+        return $shown
+    }
+    finally {
+        [Shot]::Keys(0, 0x1B)
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+# Pictures of the main window and of Opções, with the option of the first menu as it stands.
+function Save-Options([string]$Picture) {
+    Stop-MultiPrint
+    $process = Start-Window
+    try {
+        Start-Sleep -Seconds 3 # the check of the menu, in the background, may show its notice
+        [Shot]::CaptureScreen([Shot]::Bounds($process.MainWindowHandle), (Join-Path $Output "$Picture-janela.png"))
+        $root = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Opções'
+        $button = Wait-For { $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $byName) } 10 'botão Opções'
+        $b = $button.Current.BoundingRectangle
+        [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
+        $dialog = Wait-For { [Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::Text($_) -eq 'Opções do MultiPrint' -and [Shot]::Visible($_) } | Select-Object -First 1 } 10 'Opções do MultiPrint'
+        Start-Sleep -Milliseconds 800
+        [Shot]::CaptureScreen([Shot]::Bounds($dialog), (Join-Path $Output "$Picture.png"))
+        Log "Opções ($Picture): $(([Shot]::Children($dialog) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ -match 'Windows 11|permissão|Mostrar mais' }) -join ' | ')"
+        [Shot]::Close($dialog)
+        Start-Sleep -Seconds 1
+    } catch {
+        Log "Opções ($Picture): $($_.Exception.Message)"
+        Save-Screen "$Picture-tela"
+    }
+    Stop-MultiPrint
+}
+
+# The last start of MultiPrint.exe in $script:lastLog ran outside the package of the menu.
+function Test-OutsidePackage {
+    $started = @($script:lastLog -split "`n" | Where-Object { $_ -match 'Iniciado com' })
+    $script:lastStart = if ($started) { $started[-1].Trim() } else { '(nenhum início no log)' }
+    return $started.Count -gt 0 -and $started[-1] -notmatch 'no pacote' -and $script:lastLog -match 'reaberto fora dele'
+}
+
 if ($windows11) {
+    Save-Options 'opcoes-menu-desligado'
+
+    # 6a. Turned on as Opções does: MultiPrint runs itself as administrator to trust the certificate of this version
+    #     for the computer (here Windows asks nothing), then registers the package for the user.
+    $code = Invoke-MultiPrint @('--register', '--silent', '--windows11-menu') 'Primeiro menu ligado como em Opções'
+    Log-Windows11 'ligado'
+    $p = Get-MenuPackage
+    Add-Line 'ligar-pela-opcao' ($code -eq 0 -and $p -and "$($p.Status)" -eq 'Ok' -and (Get-MachineCertificates).Count -eq 1 -and (Get-HiddenVerbs) -eq 2 -and
+        $script:lastLog -match 'confiável para o computador') "pacote: $($p.PackageFullName); certificados no computador: $((Get-MachineCertificates).Count); itens clássicos escondidos: $(Get-HiddenVerbs) de 2"
+    Save-Options 'opcoes-menu-ligado'
+
+    # 6b. Three files from the first menu; MultiPrint.exe opens again outside the package, which it would close with.
     $first = $results.Count
     $firstMenuCase = { Invoke-FirstMenu ($pdfs | ForEach-Object Name) 'Imprimir com MultiPrint' 'menu-do-windows-11-aberto' }
     Test-Case 'menu-do-windows-11' 3 $firstMenuCase
@@ -373,49 +460,74 @@ if ($windows11) {
         Test-Case 'menu-do-windows-11-explorador-reiniciado' 3 $firstMenuCase
         $results[$first] = $results[$first] -replace ': FALHOU', ': SÓ APÓS REINICIAR O EXPLORADOR'
     }
+    Add-Line 'fora-do-pacote' (Test-OutsidePackage) $script:lastStart
+
     $subfolder = @(Get-ChildItem -Path $Files -Directory | Sort-Object Name | Select-Object -First 1)
     if ($subfolder) {
         $inside = @(Get-ChildItem -Path $subfolder[0].FullName -Filter *.pdf -File -Recurse).Count
         Test-Case 'menu-do-windows-11-pasta' $inside { Invoke-FirstMenu @($subfolder[0].Name) 'Imprimir arquivos com MultiPrint' 'menu-do-windows-11-pasta-aberto' }
     }
 
-    # Removing the menu (Opções, or uninstalling) while a MultiPrint opened by it is open must not close that window.
+    # 6c. "Mostrar mais opções" (Shift + right click): the item once (the classic one is hidden), and with more than 15
+    #     files, past the limit of classic verbs without a DropTarget.
+    $twenty = Join-Path (Split-Path $Files) 'Vinte'
+    New-Item -ItemType Directory -Force -Path $twenty | Out-Null
+    $names = foreach ($n in 1..20) { $name = 'documento {0:00}.pdf' -f $n; Copy-Item -LiteralPath $pdfs[0].FullName (Join-Path $twenty $name); $name }
+    $script:classicCount = 0
+    Test-Case 'menu-classico-com-o-pacote' 20 { Invoke-ClassicMenu $names $twenty 'menu-classico-com-o-pacote-aberto' }
+    Add-Line 'item-uma-vez-com-o-pacote' ($script:classicCount -eq 1) "$script:classicCount vez(es) no menu clássico"
+
+    # 6d. Turned off (Opções) while a MultiPrint opened by the first menu is open: that window stays.
     Test-Case 'menu-do-windows-11-fica-aberto' 3 $firstMenuCase -AlreadyOpen
     $opened = @(Get-Process MultiPrint -ErrorAction SilentlyContinue)
-    $offset = Log-Length
-    Start-Process -FilePath $App -ArgumentList '--unregister', '--silent' -Wait
+    $code = Invoke-MultiPrint @('--register', '--silent', '--no-windows11-menu') 'Primeiro menu desligado com o MultiPrint aberto'
     Start-Sleep -Seconds 3
     $alive = @($opened | Where-Object { -not $_.HasExited })
-    $removed = -not (Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11')
-    Log "Menu removido com o MultiPrint aberto. Log do MultiPrint:`n$(New-LogLines $offset)"
-    $line = 'remover-com-janela-aberta: ' + $(if ($removed -and $opened.Count -gt 0 -and $alive.Count -eq $opened.Count) { 'OK (pacote removido; o MultiPrint continuou aberto)' }
-        else { "FALHOU (pacote removido: $removed; MultiPrint abertos antes: $($opened.Count), depois: $($alive.Count))" })
-    Log $line
-    $results.Add($line)
+    Log-Windows11 'desligado'
+    Add-Line 'desligar-com-janela-aberta' ($code -eq 0 -and -not (Get-MenuPackage) -and $opened.Count -gt 0 -and $alive.Count -eq $opened.Count -and (Get-HiddenVerbs) -eq 0) `
+        "pacote removido: $(-not (Get-MenuPackage)); MultiPrint abertos antes: $($opened.Count), depois: $($alive.Count); itens clássicos escondidos: $(Get-HiddenVerbs)"
     Stop-MultiPrint
-    $offset = Log-Length
-    Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
-    Log "Registrado de novo. Log do MultiPrint:`n$(New-LogLines $offset)"
 
-    # Experiment: the per-user switch that makes a plain right click open the full (classic) menu of Windows 11.
-    $switch = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'
-    New-Item -Path "$switch\InprocServer32" -Force | Out-Null
-    Set-Item -Path "$switch\InprocServer32" -Value ''
+    # 6e. Off: the first menu no longer has the item.
+    $absent = $false
+    $shown = @()
+    try {
+        $shown = Get-FirstMenu ($pdfs | ForEach-Object Name) 'menu-do-windows-11-desligado'
+        $absent = $shown.Count -gt 0 -and $shown -notcontains 'Imprimir com MultiPrint'
+    } catch { Log $_.Exception.Message }
+    Add-Line 'desligado-fora-do-primeiro-menu' $absent ($shown -join ' | ')
+
+    # 6f. On again: the certificate of this version is trusted already, so nothing runs as administrator.
+    $code = Invoke-MultiPrint @('--register', '--silent', '--windows11-menu') 'Ligado de novo'
+    Add-Line 'ligar-de-novo-sem-pedir' ($code -eq 0 -and (Get-MenuPackage) -and $script:lastLog -notmatch 'pedindo a permissão' -and (Get-HiddenVerbs) -eq 2) `
+        "pacote: $((Get-MenuPackage).PackageFullName); itens clássicos escondidos: $(Get-HiddenVerbs) de 2"
+
+    # 6g. An update, simulated: another version was registered last, and the certificate of this one is not trusted
+    #     yet. The installer (--register) asks nothing; the package registered stays; the classic item shows again.
+    $folderOfApp = Split-Path $App
+    Get-MachineCertificates | ForEach-Object { Remove-Item -LiteralPath "Cert:\LocalMachine\TrustedPeople\$($_.Thumbprint)" }
+    Set-ItemProperty -Path 'HKCU:\Software\MultiPrint' -Name MenuDoWindows11 -Value "1.1.9|$folderOfApp"
+    $code = Invoke-MultiPrint @('--register', '--silent') 'Depois de uma atualização (simulada)'
+    Log-Windows11 'atualizado, sem a permissão'
+    Add-Line 'atualizacao-sem-perguntar' ($code -eq 0 -and (Get-MenuPackage) -and $script:lastLog -notmatch 'pedindo a permissão' -and (Get-HiddenVerbs) -eq 0) `
+        "pacote: $((Get-MenuPackage).PackageFullName); itens clássicos escondidos: $(Get-HiddenVerbs)"
+    Save-Options 'opcoes-menu-sem-permissao'
+
+    # 6h. The package registered keeps working without its certificate (the one of an earlier version leaves the
+    #     computer when the new one is trusted).
     Restart-Explorer
-    Test-Case 'menu-completo-direto' 3 {
-        $r = Select-InExplorer ($pdfs | ForEach-Object Name)
-        [Shot]::RightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
-        $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu completo com o clique direito simples'
-        Start-Sleep -Milliseconds 800
-        $items = [Shot]::MenuItems($menu)
-        Log "Menu: $items"
-        $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
-        Save-Screen 'menu-completo-direto-aberto'
-        if ($entry.Width -le 0) { [Shot]::Keys(0, 0x1B); throw 'Item "Imprimir com MultiPrint" não está no menu' }
-        [Shot]::LeftClick([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
-    }
-    Remove-Item -Path $switch -Recurse -Force
-    Restart-Explorer
+    Test-Case 'pacote-sem-o-certificado' 3 $firstMenuCase
+
+    # 6i. The permission given ("Permitir" in the notice of the main window): trusted, registered again.
+    $code = Invoke-MultiPrint @('--register', '--silent', '--windows11-menu') 'Permissão dada depois da atualização'
+    Log-Windows11 'permissão dada'
+    $state = (Get-ItemProperty 'HKCU:\Software\MultiPrint' -ErrorAction SilentlyContinue).MenuDoWindows11
+    Add-Line 'atualizacao-com-permissao' ($code -eq 0 -and (Get-MenuPackage) -and (Get-MachineCertificates).Count -eq 1 -and (Get-HiddenVerbs) -eq 2 -and $state -notlike '1.1.9|*') `
+        "estado: $state; certificados no computador: $((Get-MachineCertificates).Count); itens clássicos escondidos: $(Get-HiddenVerbs) de 2"
+
+    # 6j. Uninstalling removes the package.
+    $code = Invoke-MultiPrint @('--unregister', '--silent') 'Desinstalado'
+    Add-Line 'desinstalar-remove-o-pacote' ($code -eq 0 -and -not (Get-MenuPackage)) "pacote: $((Get-MenuPackage).PackageFullName)"
 }
 
 Log ("Resultado:`n" + ($results -join "`n"))

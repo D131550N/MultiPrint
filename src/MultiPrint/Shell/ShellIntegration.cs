@@ -14,7 +14,9 @@ namespace MultiPrint.Shell
     ///    any default app) and "Imprimir arquivos com MultiPrint" on folders,
     ///    implemented with the DropTarget verb method + a COM local server, MultiPrint.Menu.exe (see <see cref="ComServer"/>),
     ///    so the whole selection arrives at once, with no 15-item limit and no command-line length limit;
-    ///  - the same command in the first menu of Windows 11, for the current user (see <see cref="Windows11Menu"/>);
+    ///  - the same command in the first menu of Windows 11, for the current user, when turned on in Opções (see
+    ///    <see cref="Windows11Menu"/>); the classic verb is then hidden (ProgrammaticAccessOnly), since the command
+    ///    shows in "Mostrar mais opções" too;
     ///  - an optional "Send to" shortcut.
     /// Per-user registration (HKCU) needs no administrator rights; --all-users writes to HKLM.
     /// </summary>
@@ -31,6 +33,9 @@ namespace MultiPrint.Shell
         private const string PdfVerbPath = @"SystemFileAssociations\.pdf\shell\" + VerbName;
         private const string FolderVerbPath = @"Directory\shell\" + VerbName;
 
+        /// <summary>A verb with this value is left out of the menus, and still runs when invoked by name.</summary>
+        private const string HiddenValue = "ProgrammaticAccessOnly";
+
         /// <summary>The verb on each file type: SystemFileAssociations works whatever program opens the files.</summary>
         private static IEnumerable<string> FileVerbPaths
         {
@@ -38,6 +43,17 @@ namespace MultiPrint.Shell
             {
                 foreach (string extension in FileTypes.AllExtensions)
                     yield return @"SystemFileAssociations\" + extension.ToLowerInvariant() + @"\shell\" + VerbName;
+            }
+        }
+
+        /// <summary>The verbs on files and on folders.</summary>
+        private static IEnumerable<string> AllVerbPaths
+        {
+            get
+            {
+                foreach (string path in FileVerbPaths)
+                    yield return path;
+                yield return FolderVerbPath;
             }
         }
 
@@ -240,12 +256,12 @@ namespace MultiPrint.Shell
                     DeleteSendTo();
             }
 
-            NotifyShell();
             Log.Info("Integração " + (allUsers ? "(todos os usuários)" : "(usuário)") + ": pdf=" + pdf + " pasta=" + folder + " enviar-para=" + sendTo +
                      " exe=" + exe + " servidor=" + server);
-            // Per user: for all users, each user's MultiPrint registers it at its first start (EnsureRegistered).
+            // Verbs written again stay hidden while the first menu of Windows 11 has the command (see Windows11Menu).
             if (!allUsers)
-                Windows11Menu.Update(exe, pdf || folder);
+                SetClassicVerbsHidden(Windows11Menu.IsActive(exe));
+            NotifyShell();
         }
 
         public static void RemoveAll(bool allUsers)
@@ -277,9 +293,13 @@ namespace MultiPrint.Shell
         /// <summary>
         /// Called at startup: (re)creates the per-user registration when it is missing or points to an exe that
         /// no longer exists (e.g. the portable folder was moved). Never overrides another existing installation.
+        /// The first menu of Windows 11 (<paramref name="windows11"/>, the option of Opções) follows: see
+        /// <see cref="Windows11Menu.EnsureRegistered"/>, whose result goes to <paramref name="menu"/> (the classic
+        /// menu alone makes the return value).
         /// </summary>
-        public static bool EnsureRegistered(bool pdf, bool folder, bool sendTo)
+        public static bool EnsureRegistered(bool pdf, bool folder, bool sendTo, bool windows11, out Windows11Menu.Result menu)
         {
+            menu = Windows11Menu.Result.Unchanged;
             bool changed = false;
             string exe = ExecutablePath;
             string server = GetRegisteredServerPath();
@@ -299,7 +319,8 @@ namespace MultiPrint.Shell
                 if (serverMissing || serverIsUs)
                 {
                     Apply(pdf, folder, sendTo, false);
-                    return true;
+                    changed = true;
+                    serverIsUs = true;
                 }
             }
 
@@ -313,11 +334,53 @@ namespace MultiPrint.Shell
                 }
             }
 
-            // The first menu of Windows 11 follows the installation the classic menu belongs to.
-            if ((pdf || folder) && serverIsUs && Windows11Menu.EnsureRegistered(exe))
-                changed = true;
+            // The first menu of Windows 11 belongs to the installation of the classic menu (or to none, when both
+            // menus are off: then the package goes).
+            bool classic = pdf || folder;
+            if (serverIsUs || !classic)
+                menu = Windows11Menu.EnsureRegistered(exe, windows11 && classic);
 
             return changed;
+        }
+
+        /// <summary>
+        /// Hides the classic verbs of the current user from the menus while the first menu of Windows 11 has the
+        /// command, which "Mostrar mais opções" shows as well (else it would be there twice), or shows them again.
+        /// </summary>
+        public static void SetClassicVerbsHidden(bool hidden)
+        {
+            try
+            {
+                int changed = 0;
+                using (RegistryKey classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes", true))
+                {
+                    if (classes == null)
+                        return;
+                    foreach (string path in AllVerbPaths)
+                    {
+                        using (RegistryKey verb = classes.OpenSubKey(path, true))
+                        {
+                            if (verb == null || (verb.GetValue(HiddenValue) != null) == hidden)
+                                continue;
+                            if (hidden)
+                                verb.SetValue(HiddenValue, string.Empty);
+                            else
+                                verb.DeleteValue(HiddenValue, false);
+                            changed++;
+                        }
+                    }
+                }
+
+                if (changed > 0)
+                {
+                    NotifyShell();
+                    Log.Info("Menu clássico: " + changed + " item(ns) " + (hidden ? "escondido(s), pois o primeiro menu do Windows 11 tem o comando" : "visível(is) de novo"));
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Falha ao mudar o menu clássico", ex);
+            }
         }
 
         // ------------------------------------------------------------------ COM server of MultiPrint 1.1.0 and older

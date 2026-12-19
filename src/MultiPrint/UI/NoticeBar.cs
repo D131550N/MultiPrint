@@ -6,19 +6,21 @@ using MultiPrint.Core;
 namespace MultiPrint.UI
 {
     /// <summary>
-    /// Light blue bar below the toolbar announcing a new version, with "Baixar no GitHub", "Ignorar esta versão" and
-    /// a close button (the bar comes back at the next daily check).
+    /// Light blue bar below the toolbar with a notice, a button, a link and a close button: a new version ("Baixar no
+    /// GitHub", "Ignorar esta versão"), or the permission the first menu of Windows 11 needs after an update.
     /// </summary>
-    internal sealed class UpdateBar : BufferedPanel
+    internal sealed class NoticeBar : BufferedPanel
     {
+        private readonly ToolTip _toolTip;
         private readonly PictureBox _icon;
         private readonly Label _text;
         private readonly Button _download;
         private readonly LinkLabel _skip;
         private readonly Button _close;
 
-        public UpdateBar(ToolTip toolTip)
+        public NoticeBar(ToolTip toolTip, Image icon, string action, string actionTip, string link, string linkTip, string closeTip)
         {
+            _toolTip = toolTip;
             Dock = DockStyle.Top;
             Height = Ui.S(52);
             Visible = false;
@@ -26,7 +28,7 @@ namespace MultiPrint.UI
             Font = Ui.BaseFont;
 
             int iconSize = Ui.S(20);
-            _icon = new PictureBox { Image = Icons.Download(iconSize), Size = new Size(iconSize, iconSize), AccessibleRole = AccessibleRole.Graphic };
+            _icon = new PictureBox { Image = icon, Size = new Size(iconSize, iconSize), SizeMode = PictureBoxSizeMode.Zoom, AccessibleRole = AccessibleRole.Graphic };
 
             _text = new Label
             {
@@ -38,14 +40,14 @@ namespace MultiPrint.UI
             };
 
             _download = Ui.HighContrast ? new Button { UseVisualStyleBackColor = true } : new AccentButton();
-            _download.Text = "Baixar no GitHub";
+            _download.Text = action;
             _download.Size = new Size(TextRenderer.MeasureText(_download.Text, Font).Width + Ui.S(36), Ui.S(32));
-            _download.Click += (s, e) => Raise(DownloadClicked);
-            toolTip.SetToolTip(_download, "Abre a página da nova versão no GitHub, com o instalador e a versão portátil.");
+            _download.Click += (s, e) => Raise(ActionClicked);
+            toolTip.SetToolTip(_download, actionTip);
 
             _skip = new LinkLabel
             {
-                Text = "Ignorar esta versão",
+                Text = link,
                 AutoSize = true,
                 LinkBehavior = LinkBehavior.HoverUnderline,
                 LinkColor = Ui.Accent,
@@ -53,8 +55,8 @@ namespace MultiPrint.UI
                 VisitedLinkColor = Ui.Accent,
                 UseMnemonic = false,
             };
-            _skip.LinkClicked += (s, e) => Raise(SkipClicked);
-            toolTip.SetToolTip(_skip, "Não avisar mais sobre esta versão; as próximas continuam sendo avisadas.");
+            _skip.LinkClicked += (s, e) => Raise(LinkClicked);
+            toolTip.SetToolTip(_skip, linkTip);
 
             _close = new Button
             {
@@ -70,7 +72,7 @@ namespace MultiPrint.UI
             _close.FlatAppearance.MouseOverBackColor = Ui.HighContrast ? SystemColors.Highlight : Color.FromArgb(214, 228, 250);
             _close.FlatAppearance.MouseDownBackColor = Ui.HighContrast ? SystemColors.Highlight : Color.FromArgb(196, 214, 244);
             _close.Click += (s, e) => Raise(CloseClicked);
-            toolTip.SetToolTip(_close, "Fechar (o aviso volta amanhã)");
+            toolTip.SetToolTip(_close, closeTip);
 
             Controls.Add(_icon);
             Controls.Add(_text);
@@ -79,20 +81,24 @@ namespace MultiPrint.UI
             Controls.Add(_close);
         }
 
-        public event EventHandler DownloadClicked;
+        /// <summary>The button.</summary>
+        public event EventHandler ActionClicked;
 
-        public event EventHandler SkipClicked;
+        /// <summary>The link next to it.</summary>
+        public event EventHandler LinkClicked;
 
         public event EventHandler CloseClicked;
 
-        /// <summary>The version being announced.</summary>
-        public ReleaseInfo Release { get; private set; }
+        /// <summary>What the bar is about (the version announced), for the handlers of its events.</summary>
+        public object Subject { get; private set; }
 
-        public void ShowRelease(ReleaseInfo release, Version current)
+        /// <summary>Shows the bar with <paramref name="text"/> (whole in the tooltip, when it does not fit).</summary>
+        public void ShowNotice(string text, object subject)
         {
-            Release = release;
-            _text.Text = "Nova versão do MultiPrint: " + release.Version.ToString(3) + ". Você está usando a " + current.ToString(3) + ".";
-            AccessibleName = _text.Text;
+            Subject = subject;
+            _text.Text = text;
+            _toolTip.SetToolTip(_text, text);
+            AccessibleName = text;
             Visible = true;
             PerformLayout();
         }
