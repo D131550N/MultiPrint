@@ -458,25 +458,41 @@ function Invoke-FirstMenu([string[]]$Names, [string]$Text, [string]$Picture) {
     [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
 }
 
+# Where $Name is on the desktop: its icon in the list of the desktop (under Progman or WorkerW), found with MSAA.
+function Find-DesktopIcon([string]$Name) {
+    foreach ($class in 'Progman', 'WorkerW') {
+        foreach ($top in @([Shot]::TopWindows($class))) {
+            foreach ($list in @([Shot]::Children($top) | Where-Object { [Shot]::ClassOf($_) -eq 'SysListView32' })) {
+                foreach ($text in @([IO.Path]::GetFileNameWithoutExtension($Name), $Name)) {
+                    $r = [Msaa]::Find($list, $text)
+                    if (-not $r.IsEmpty) { return $r }
+                }
+            }
+        }
+    }
+    return $null
+}
+
 # Right click on $Name on the desktop, then a click on $Text in the menu that opens. There Explorer waits for the
 # command on the thread of the desktop, the same one the command asks to open MultiPrint.
 function Invoke-FirstMenuOnDesktop([string]$Name, [string]$Text, [string]$Picture) {
     $script:shell.MinimizeAll()
     Start-Sleep -Seconds 2
-    $byBaseName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), ([IO.Path]::GetFileNameWithoutExtension($Name))
-    $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Name
-    $icon = Wait-For {
+    $r = $null
+    try {
+        $r = Wait-For { Find-DesktopIcon $Name } 20 'arquivo na área de trabalho'
+    } catch {
         foreach ($class in 'Progman', 'WorkerW') {
-            foreach ($w in @([Shot]::TopWindows($class))) {
-                $desk = [Windows.Automation.AutomationElement]::FromHandle($w)
-                foreach ($c in $byBaseName, $byName) {
-                    $found = $desk.FindAll([Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
-                    if ($found) { return $found }
+            foreach ($top in @([Shot]::TopWindows($class))) {
+                Log "Área de trabalho: $class com $((@([Shot]::Children($top) | ForEach-Object { [Shot]::ClassOf($_) }) | Select-Object -Unique) -join ', ')"
+                foreach ($list in @([Shot]::Children($top) | Where-Object { [Shot]::ClassOf($_) -eq 'SysListView32' })) {
+                    $n = [Msaa]::Names($list)
+                    Log "  ícones (MSAA): $($n.Substring(0, [Math]::Min(400, $n.Length)))"
                 }
             }
         }
-    } 20 'arquivo na área de trabalho'
-    $r = $icon.Current.BoundingRectangle
+        throw
+    }
     [Shot]::LeftClick([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 3))
     Start-Sleep -Milliseconds 500
     [Shot]::RightClick([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 3))

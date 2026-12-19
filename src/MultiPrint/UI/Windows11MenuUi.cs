@@ -15,6 +15,12 @@ namespace MultiPrint.UI
     {
         public const string RefusedText = "Sem a permissão de administrador, o MultiPrint continua só em \"Mostrar mais opções\".";
 
+        /// <summary>
+        /// Explorer shows the command of a package registered just now only in the windows it opens afterwards (seen on
+        /// Windows 11 24H2): the ones already open show it once closed and opened again.
+        /// </summary>
+        public const string NewWindowsText = "Ele aparece nas janelas do Explorador abertas a partir de agora; as que já estavam abertas mostram o item depois de fechadas e abertas de novo.";
+
         /// <summary><paramref name="done"/> runs on the thread of <paramref name="owner"/>, with the result and the error.</summary>
         public static void Change(Control owner, bool on, Action<Windows11Menu.Result, string> done)
         {

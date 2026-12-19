@@ -243,6 +243,11 @@ namespace MultiPrint.UI
                     _settings.Save();
                     Windows11MenuUi.Report(this, result, error);
                 }
+                else if (on && result == Windows11Menu.Result.Changed)
+                {
+                    MessageBox.Show(this, "Pronto: o MultiPrint está no primeiro menu do Windows 11.\n\n" + Windows11MenuUi.NewWindowsText,
+                        "MultiPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
 
                 DialogResult = DialogResult.OK;
                 Close();

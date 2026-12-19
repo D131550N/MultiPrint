@@ -812,7 +812,7 @@ namespace MultiPrint.UI
                 }
                 else
                 {
-                    SetStatus("Pronto: o MultiPrint continua no primeiro menu do Windows 11.");
+                    SetStatus("Pronto: o MultiPrint continua no primeiro menu do Windows 11, nas janelas do Explorador abertas a partir de agora.");
                 }
             });
         }

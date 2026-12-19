@@ -88,7 +88,7 @@ PDFs com senha pedem a senha, arquivos danificados são pulados e o resto é imp
 
 Escolha **Imprimir com MultiPrint**: o programa abre com todos os arquivos na lista. Se ele já estiver aberto, os novos arquivos entram na mesma lista. Nas pastas, o item é **Imprimir arquivos com MultiPrint** e inclui as subpastas (PDFs, imagens e documentos; os textos entram se você ligar em **Opções**).
 
-> **No Windows 11**, o item pode aparecer logo no primeiro menu, sem precisar de **Mostrar mais opções** (desde a versão 1.2.0): ligue em **Opções** > **Mostrar esses itens logo no primeiro menu do Windows 11**. O Windows pede a permissão de administrador ao ligar e a cada nova versão do MultiPrint. Sem ela, o item fica em **Mostrar mais opções**, como no Windows 10.<br>
+> **No Windows 11**, o item pode aparecer logo no primeiro menu, sem precisar de **Mostrar mais opções** (desde a versão 1.2.0): ligue em **Opções** > **Mostrar esses itens logo no primeiro menu do Windows 11**. O Windows pede a permissão de administrador ao ligar e a cada nova versão do MultiPrint. Sem ela, o item fica em **Mostrar mais opções**, como no Windows 10. Depois de ligar, o item aparece nas janelas do Explorador abertas a partir dali.<br>
 > <sub>A imagem é do menu completo, num Windows em inglês; em português, os outros itens do menu aparecem traduzidos.</sub>
 
 ### 2. Ou arraste os arquivos para a janela

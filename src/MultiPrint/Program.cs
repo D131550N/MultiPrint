@@ -190,7 +190,8 @@ namespace MultiPrint
                     if (!silent)
                     {
                         MessageBox.Show("\"" + ShellIntegration.PdfVerbText + "\" foi adicionado ao menu do botão direito dos PDFs, imagens e documentos." +
-                                        (menuError != null ? "\n\nNão foi possível pô-lo no primeiro menu do Windows 11:\n" + menuError : string.Empty),
+                                        (menuError != null ? "\n\nNão foi possível pô-lo no primeiro menu do Windows 11:\n" + menuError :
+                                         windows11 == true ? "\n\nNo Windows 11 ele está também no primeiro menu. " + Windows11MenuUi.NewWindowsText : string.Empty),
                             "MultiPrint", MessageBoxButtons.OK, menuError != null ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
                     }
 
