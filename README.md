@@ -88,8 +88,8 @@ PDFs com senha pedem a senha, arquivos danificados são pulados e o resto é imp
 
 Escolha **Imprimir com MultiPrint**: o programa abre com todos os arquivos na lista. Se ele já estiver aberto, os novos arquivos entram na mesma lista. Nas pastas, o item é **Imprimir arquivos com MultiPrint** e inclui as subpastas (PDFs, imagens e documentos; os textos entram se você ligar em **Opções**).
 
-> **No Windows 11**, o item fica no menu completo: clique em **Mostrar mais opções** no fim do menu, ou segure **Shift** enquanto clica com o botão direito.<br>
-> <sub>A imagem é de um Windows em inglês; em português, os outros itens do menu aparecem traduzidos.</sub>
+> **No Windows 11**, o item aparece logo no primeiro menu, sem precisar de **Mostrar mais opções** (desde a versão 1.2.0). Ele também continua no menu completo.<br>
+> <sub>A imagem é do menu completo, num Windows em inglês; em português, os outros itens do menu aparecem traduzidos.</sub>
 
 ### 2. Ou arraste os arquivos para a janela
 
@@ -234,6 +234,8 @@ Nada é publicado se a compilação ou o teste falhar, nem se a versão já tive
 - **Documentos do Office**: convertidos para PDF numa pasta temporária (`%TEMP%\MultiPrint`, apagada ao fechar) pelo Microsoft Office, por automação COM sem referência a uma versão específica (Office 2007 SP2 em diante), ou pelo LibreOffice (`soffice --headless --convert-to pdf`, com um perfil próprio). A conversão roda numa fila em segundo plano assim que o documento entra na lista.
 - O item do menu usa o método **DropTarget** com um servidor COM local: o Explorador entrega a seleção inteira de uma vez, sem o limite de 15 arquivos dos verbos comuns e sem o limite de tamanho da linha de comando. Ele fica em `SystemFileAssociations\<extensão>` de cada formato, então aparece qualquer que seja o programa padrão do arquivo. O registro é feito em `HKCU` (sem administrador) ou em `HKLM` (instalação para todos os usuários). Com o UAC desligado (ou na conta Administrador), o Explorador roda elevado e o COM só lê registros da máquina; por isso, nesse caso, o servidor COM também é registrado em `HKLM`.
 - Quem atende o menu é o **`MultiPrint.Menu.exe`**: o próprio MultiPrint, marcado na compilação para rodar em 32 bits. O Windows o abre quando você clica no item; ele recebe a seleção do Explorador, passa os arquivos para o `MultiPrint.exe` (para a janela que já estiver aberta ou, por um arquivo de lista, para uma nova, sem limite de arquivos) e se fecha. Até a versão 1.1.0 o servidor era o próprio `MultiPrint.exe`, que roda em 64 bits no Windows de 64 bits, e o Windows não aceitava o servidor COM vindo dele (evento 10010 do DCOM): o MultiPrint abria com a lista vazia. De um processo de 32 bits ele é aceito na hora. Já o `MultiPrint.exe` continua em 64 bits porque imprime pelo driver da impressora diretamente: um programa de 32 bits imprime através do `splwow64.exe`, e por ali o "Microsoft Print to PDF" gerou arquivos vazios no teste. Ao registrar o menu, a versão 1.1.1 apaga o registro de 64 bits deixado pelas anteriores. O teste [`tools/tests/menu-de-contexto.ps1`](tools/tests/menu-de-contexto.ps1) confere tudo isso num Windows real, a cada mudança no código.
+- **Primeiro menu do Windows 11**: ali o Windows 11 só mostra comandos de programas com identidade de pacote (MSIX); itens do registro, como o de cima, ficam em **Mostrar mais opções**. Por isso o MultiPrint traz um pacote de identidade ([`installer/menu-windows-11`](installer/menu-windows-11/AppxManifest.xml)) que não instala arquivo nenhum, só aponta para a pasta do próprio MultiPrint, e um comando pequeno em C++ ([`src/MultiPrint.Shell`](src/MultiPrint.Shell/MultiPrintShell.cpp), uma DLL com `IExplorerCommand`, sem dependências) que o Explorador carrega ao abrir o menu. O item só aparece quando a seleção tem algum arquivo que o MultiPrint imprime, e o clique entrega os caminhos ao `MultiPrint.exe` por um arquivo de lista. O MultiPrint registra o pacote só para o seu usuário (`Add-AppxPackage -ExternalLocation`, sem administrador) quando o menu está ligado em **Opções**, e o remove quando você desliga o menu ou desinstala o programa. No Windows 7, 8.1 e 10 nada disso é usado.
+- O Windows só aceita pacotes assinados. Em vez de um certificado pago, cada versão é assinada na compilação por um certificado criado só para ela, e a chave privada é jogada fora logo depois da assinatura ([`build/build-menu-windows-11.ps1`](build/build-menu-windows-11.ps1)): ninguém, nem o autor, consegue assinar outra coisa com ele. O MultiPrint confia na parte pública (`menu-windows-11\MultiPrint.cer`) apenas para o seu usuário (`Cert:\CurrentUser\TrustedPeople`), sem administrador e sem mexer nos certificados do computador; ao remover o menu, ela sai de lá também.
 - Uma só janela: um segundo `MultiPrint.exe` repassa os arquivos para a janela aberta (mutex + pipe nomeado).
 - Configurações: `%APPDATA%\MultiPrint\MultiPrint.ini`. Registro de eventos: `%LOCALAPPDATA%\MultiPrint\MultiPrint.log`.
 
@@ -253,7 +255,7 @@ MultiPrint.exe --unregister [--all-users] [--silent]
 <details>
 <summary><b>Compilar</b></summary>
 
-Requisitos: [.NET SDK](https://dotnet.microsoft.com/download) 6 ou mais novo (compila o projeto .NET Framework 3.5 em qualquer sistema) e, para o instalador, o [Inno Setup 6](https://jrsoftware.org/isdl.php).
+Requisitos: [.NET SDK](https://dotnet.microsoft.com/download) 6 ou mais novo (compila o projeto .NET Framework 3.5 em qualquer sistema) e, para o instalador, o [Inno Setup 6](https://jrsoftware.org/isdl.php). Para o item no primeiro menu do Windows 11 também é preciso, no Windows, o Visual Studio 2022 ou as Build Tools com as ferramentas de C++ (x64 e ARM64) e o Windows SDK.
 
 Windows (gera `dist\MultiPrint-<versão>-portatil.zip` e, se o Inno Setup estiver instalado, o instalador):
 
@@ -261,9 +263,9 @@ Windows (gera `dist\MultiPrint-<versão>-portatil.zip` e, se o Inno Setup estive
 powershell -ExecutionPolicy Bypass -File build\build-release.ps1
 ```
 
-Opções: `-Version 1.2.3` troca a versão (o padrão é a do `src\MultiPrint\MultiPrint.csproj`) e `-Iscc caminho\ISCC.exe` escolhe o Inno Setup. O `build\get-innosetup.ps1` baixa o Inno Setup 6.4.1, a versão usada nos testes e compatível com o Windows 7, sem instalar nada, e mostra o caminho do `ISCC.exe`.
+Opções: `-Version 1.2.3` troca a versão (o padrão é a do `src\MultiPrint\MultiPrint.csproj`), `-Iscc caminho\ISCC.exe` escolhe o Inno Setup e `-SemMenuWindows11` compila sem o item do primeiro menu do Windows 11 (para quem não tem o Visual C++). O `build\get-innosetup.ps1` baixa o Inno Setup 6.4.1, a versão usada nos testes e compatível com o Windows 7, sem instalar nada, e mostra o caminho do `ISCC.exe`.
 
-Linux (o instalador é gerado pelo Wine quando a variável `ISCC` aponta para o `ISCC.exe`):
+Linux (sem o item do primeiro menu do Windows 11; o instalador é gerado pelo Wine quando a variável `ISCC` aponta para o `ISCC.exe`):
 
 ```
 build/build-release.sh
@@ -282,7 +284,7 @@ dotnet build tests/MultiPrint.SmokeTest -c Release
 tests/MultiPrint.SmokeTest/bin/Release/MultiPrint.SmokeTest.exe pdfs-de-teste saida [impressora] [--spool | --no-printer]
 ```
 
-Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo corrompido, tamanhos, transparência), imagens (foto girada pelo EXIF, PNG transparente, TIFF de 3 páginas), textos, prévias, posição na folha, o código Pix e imprime em arquivo: papel automático, modo imagem, cópias agrupadas com frente e verso, 300 páginas, arquivo com senha e arquivo corrompido no meio do lote, e imagens, texto e PDF com orientação, tamanho e cópias diferentes por arquivo. Com `--spool`, também envia trabalhos reais para a fila da impressora. O workflow `.github/workflows/build.yml` roda isso no Windows a cada envio ao GitHub.
+Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo corrompido, tamanhos, transparência), imagens (foto girada pelo EXIF, PNG transparente, TIFF de 3 páginas), textos, prévias, posição na folha, o código Pix e imprime em arquivo: papel automático, modo imagem, cópias agrupadas com frente e verso, 300 páginas, arquivo com senha e arquivo corrompido no meio do lote, e imagens, texto e PDF com orientação, tamanho e cópias diferentes por arquivo, além de conferir se o pacote do primeiro menu do Windows 11 lista exatamente os formatos que o MultiPrint abre. Com `--spool`, também envia trabalhos reais para a fila da impressora. O workflow `.github/workflows/build.yml` roda isso no Windows a cada envio ao GitHub.
 
 </details>
 
@@ -309,9 +311,11 @@ src/MultiPrint/
   UI/                     janela principal, opções, ajustes do arquivo, senha, lista, área de soltar e "Doe um café"
   Printing/               motor de impressão (GDI), DEVMODE, papéis, layout, imagens, textos e conversão do Office
   Pdf/                    acesso ao PDFium
-  Shell/                  menu do botão direito (COM DropTarget, MultiPrint.Menu.exe), Enviar para, instância única
+  Shell/                  menu do botão direito (COM DropTarget, MultiPrint.Menu.exe, primeiro menu do Windows 11), Enviar para, instância única
   Core/                   configurações, registro de eventos, intervalos de páginas, coleta de arquivos
+src/MultiPrint.Shell/     comando do primeiro menu do Windows 11 (MultiPrint.Shell.dll, C++)
 installer/MultiPrint.iss  instalador (Inno Setup)
+installer/menu-windows-11 pacote de identidade do primeiro menu do Windows 11 (AppxManifest.xml e logotipos)
 build/                    scripts de build, download do PDFium e do Inno Setup, versão e notas do Release
 .github/                  workflows (build, "Publicar Release" e capturas de tela) e modelo do Release
 docs/LEIA-ME.txt          instruções que vão junto com o programa

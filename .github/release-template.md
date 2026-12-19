@@ -13,7 +13,7 @@ Não precisa instalar mais nada: o Windows 7 usa o .NET Framework 3.5 que já ve
 
 ## Como usar
 
-- Selecione os arquivos no Explorador de Arquivos, clique com o botão direito e escolha **Imprimir com MultiPrint**. No Windows 11, o item fica em **Mostrar mais opções** (ou segure **Shift** ao clicar com o botão direito).
+- Selecione os arquivos no Explorador de Arquivos, clique com o botão direito e escolha **Imprimir com MultiPrint**. No Windows 11, o item aparece logo no primeiro menu, sem precisar de **Mostrar mais opções**.
 - Nas pastas: **Imprimir arquivos com MultiPrint** (inclui as subpastas). Também há o item em **Enviar para**.
 - Ou abra o MultiPrint e arraste os arquivos ou pastas para a janela.
 - Formatos: PDF, imagens (JPG, PNG, GIF, BMP, TIFF, EMF, WMF), textos (TXT, LOG, CSV) e documentos do Word, Excel e PowerPoint, que precisam do Microsoft Office ou do LibreOffice instalado.

@@ -6,6 +6,8 @@
 #
 # Each case starts from no MultiPrint running (or from one open window), invokes the verb on files and checks
 # that they arrive in the list. It changes the MultiPrint settings of the current user: meant for build servers.
+# On Windows 11 (and Windows Server 2025) it also checks "Imprimir com MultiPrint" in the first menu of the
+# Explorer, the one shown by a plain right click (the identity package of installer\menu-windows-11).
 param(
     [Parameter(Mandatory = $true)][string]$App,
     [Parameter(Mandatory = $true)][string]$Files,
@@ -94,7 +96,7 @@ function Test-Case([string]$Name, [int]$Expected, [scriptblock]$Invoke, [switch]
             Get-Process MultiPrint -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
         } 40 'janela do MultiPrint'
         $window = $process.MainWindowHandle
-        Log "Janela do processo $($process.Id) (antes: $($before -join ', '))"
+        Log "Janela do processo $($process.Id) (antes: $($before -join ', ')); em primeiro plano: $([Shot]::IsForeground($window))"
         try {
             $summary = Wait-For { $s = Get-Summary $window; if ($s -and $s -match "^$Expected arquivos?\b" -and $s -notmatch 'contando') { $s } } 30 "$Expected arquivo(s) na lista"
             $ok = $true
@@ -144,8 +146,9 @@ foreach ($hive in $oldHives) {
     New-ItemProperty -LiteralPath "${hive}:\Software\Classes\CLSID\$clsid" -Name AppID -Value $clsid -Force | Out-Null
     New-ItemProperty -LiteralPath "${hive}:\Software\Classes\CLSID\$clsid" -Name 'MultiPrint.Teste' -Value 'registro da 1.1.0' -Force | Out-Null
 }
+$offset = Log-Length
 Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
-Log 'Menu de contexto registrado.'
+Log "Menu de contexto registrado. Log do MultiPrint:`n$(New-LogLines $offset)"
 foreach ($key in @("HKCU\Software\Classes\CLSID\$clsid", "HKLM\Software\Classes\CLSID\$clsid")) {
     foreach ($view in '64', '32') {
         $text = (cmd.exe /c "reg query `"$key`" /s /reg:$view 2>&1" | Out-String).Trim()
@@ -175,6 +178,19 @@ if ($oldHives) {
     $results.Add($line)
 }
 
+# Windows 11: the identity package that puts the item in the first menu, registered by --register.
+$windows11 = [Environment]::OSVersion.Version.Build -ge 22000
+if ($windows11) {
+    $package = Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11'
+    Log "Get-AppxPackage MultiPrint.MenuDoWindows11:`n$(($package | Format-List Name, PackageFullName, Status, SignatureKind, InstallLocation, IsDevelopmentMode | Out-String).Trim())"
+    $trusted = @(Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object { $_.Subject -eq 'CN=MultiPrint' } | ForEach-Object { "$($_.Thumbprint) (até $($_.NotAfter.ToString('yyyy-MM-dd')))" })
+    Log "Certificados CN=MultiPrint em CurrentUser\TrustedPeople: $($trusted -join '; ')"
+    Log "Estado gravado: $((Get-ItemProperty 'HKCU:\Software\MultiPrint' -ErrorAction SilentlyContinue).MenuDoWindows11)"
+    $line = 'pacote-do-windows-11: ' + $(if ($package -and "$($package.Status)" -eq 'Ok') { "OK ($($package.PackageFullName))" } else { "FALHOU ($($package.Status))" })
+    Log $line
+    $results.Add($line)
+}
+
 $pdfs = @(Get-ChildItem -Path $Files -Filter *.pdf -File | Sort-Object Name | Select-Object -First 3)
 if ($pdfs.Count -lt 3) { throw "São necessários 3 PDFs em $Files" }
 Log "Arquivos: $(($pdfs | ForEach-Object Name) -join ' | ')"
@@ -200,7 +216,8 @@ Test-Case 'verbo-um-arquivo' 1 {
 }
 
 # ---------------------------------------------------------------- 2. Explorer window: select three files, right click, click the item
-$explorerCase = {
+# Selects $Names in an Explorer window of the test folder (the first one focused); returns where the first one is.
+function Select-InExplorer([string[]]$Names) {
     $folderName = Split-Path $Files -Leaf
     $explorer = [Shot]::TopWindows('CabinetWClass') | Where-Object { [Shot]::Text($_) -like "*$folderName*" } | Select-Object -First 1
     if (-not $explorer) {
@@ -217,9 +234,9 @@ $explorerCase = {
     if (-not $view) { throw 'Janela do Explorador sem a pasta de teste' }
     try { $view.CurrentViewMode = 4 } catch { }
     $first = $true
-    foreach ($pdf in $pdfs) {
+    foreach ($name in $Names) {
         # SVSI_SELECT (1), plus SVSI_DESELECTOTHERS (4) and SVSI_FOCUSED (16) for the first one.
-        $view.SelectItem($view.Folder.ParseName($pdf.Name), $(if ($first) { 1 + 4 + 16 } else { 1 }))
+        $view.SelectItem($view.Folder.ParseName($name), $(if ($first) { 1 + 4 + 16 } else { 1 }))
         $first = $false
     }
     Log "Selecionados no Explorador: $($view.SelectedItems().Count)"
@@ -227,8 +244,8 @@ $explorerCase = {
     Start-Sleep -Seconds 1
     $root = [Windows.Automation.AutomationElement]::FromHandle($explorer)
     # Not named $condition: inside Wait-For that name is its own parameter (PowerShell scopes are dynamic).
-    $byBaseName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].BaseName
-    $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $pdfs[0].Name
+    $byBaseName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), ([IO.Path]::GetFileNameWithoutExtension($Names[0]))
+    $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Names[0]
     $row = Wait-For {
         $found = $root.FindAll([Windows.Automation.TreeScope]::Descendants, $byBaseName) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
         if (-not $found) {
@@ -236,11 +253,18 @@ $explorerCase = {
         }
         $found
     } 15 'arquivo na lista do Explorador'
-    $r = $row.Current.BoundingRectangle
+    return $row.Current.BoundingRectangle
+}
+
+$explorerCase = {
+    $r = Select-InExplorer ($pdfs | ForEach-Object Name)
     [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
     $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
     Start-Sleep -Milliseconds 800
-    Log "Menu: $([Shot]::MenuItems($menu))"
+    $items = [Shot]::MenuItems($menu)
+    Log "Menu: $items"
+    # On Windows 11 the item of the identity package may show here as well as the classic one.
+    Log "Itens `"Imprimir com MultiPrint`" no menu clássico: $(([regex]::Matches($items, 'Imprimir com MultiPrint')).Count)"
     $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
     if ($entry.Width -le 0) { [Shot]::Keys(0, 0x1B); throw 'Item "Imprimir com MultiPrint" não está no menu' }
     Save-Screen 'menu-antes-do-clique'
@@ -267,6 +291,95 @@ New-Item -ItemType Directory -Force -Path $many | Out-Null
 foreach ($n in 1..250) { Copy-Item -LiteralPath $pdfs[0].FullName (Join-Path $many ('arquivo com nome comprido para encher a linha de comando {0:000}.pdf' -f $n)) }
 Test-Case 'verbo-250-arquivos' 250 {
     Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-Command', ("`$s = New-Object -ComObject Shell.Application; `$i = `$s.Namespace('$many').Items(); `$i.Filter(0x40, '*.pdf'); `$i.InvokeVerbEx('MultiPrint'); Start-Sleep -Seconds 100") | Out-Null
+}
+
+# ---------------------------------------------------------------- 6. Windows 11: the first menu (plain right click)
+# Its items are XAML (a popup of explorer.exe, maybe inside the window of the folder), found with UI Automation.
+$skipClasses = @('Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Progman', 'WorkerW')
+
+function Get-TopElements {
+    [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $skipClasses -notcontains $_.Current.ClassName }
+}
+
+function Find-FirstMenuItem([string]$Text) {
+    $byText = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Text
+    foreach ($top in Get-TopElements) {
+        $found = $top.FindFirst([Windows.Automation.TreeScope]::Descendants, $byText)
+        if ($found) {
+            $script:menuWindowClass = $top.Current.ClassName
+            return $found
+        }
+    }
+    return $null
+}
+
+function Get-FirstMenuItems {
+    $isItem = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::MenuItem)
+    foreach ($top in Get-TopElements) {
+        $top.FindAll([Windows.Automation.TreeScope]::Descendants, $isItem) | ForEach-Object { $_.Current.Name }
+    }
+}
+
+# Right click on $Names in Explorer, then a click on $Text in the menu that opens.
+function Invoke-FirstMenu([string[]]$Names, [string]$Text, [string]$Picture) {
+    $r = Select-InExplorer $Names
+    [Shot]::RightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
+    $item = $null
+    try {
+        $item = Wait-For { Find-FirstMenuItem $Text } 15 "`"$Text`" no primeiro menu"
+        Start-Sleep -Milliseconds 800 # the menu finishes opening
+    }
+    finally {
+        $shown = @(Get-FirstMenuItems)
+        Log "Primeiro menu ($($script:menuWindowClass)): $($shown -join ' | ')"
+        Log "Itens `"$Text`" no primeiro menu: $(@($shown | Where-Object { $_ -eq $Text }).Count)"
+        Save-Screen $Picture
+        if (-not $item) { [Shot]::Keys(0, 0x1B) }
+    }
+    $b = $item.Current.BoundingRectangle
+    [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
+}
+
+if ($windows11) {
+    $first = $results.Count
+    $firstMenuCase = { Invoke-FirstMenu ($pdfs | ForEach-Object Name) 'Imprimir com MultiPrint' 'menu-do-windows-11-aberto' }
+    Test-Case 'menu-do-windows-11' 3 $firstMenuCase
+    if ($results[$first] -match ': FALHOU') {
+        # Explorer may read the packages only when it starts.
+        Log 'Reiniciando o Explorador para tentar de novo'
+        Stop-Process -Name explorer -Force
+        Start-Sleep -Seconds 5
+        if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+        Wait-For { [Shot]::TopWindows('Shell_TrayWnd') | Select-Object -First 1 } 60 'barra de tarefas' | Out-Null
+        Start-Sleep -Seconds 5
+        $shell = New-Object -ComObject Shell.Application
+        Test-Case 'menu-do-windows-11-explorador-reiniciado' 3 $firstMenuCase
+        $results[$first] = $results[$first] -replace ': FALHOU', ': SÓ APÓS REINICIAR O EXPLORADOR'
+    }
+    $subfolder = @(Get-ChildItem -Path $Files -Directory | Sort-Object Name | Select-Object -First 1)
+    if ($subfolder) {
+        $inside = @(Get-ChildItem -Path $subfolder[0].FullName -Filter *.pdf -File -Recurse).Count
+        Test-Case 'menu-do-windows-11-pasta' $inside { Invoke-FirstMenu @($subfolder[0].Name) 'Imprimir arquivos com MultiPrint' 'menu-do-windows-11-pasta-aberto' }
+    }
+
+    # Removing the menu (Opções, or uninstalling) while a MultiPrint opened by it is open must not close that window.
+    Test-Case 'menu-do-windows-11-fica-aberto' 3 $firstMenuCase -AlreadyOpen
+    $opened = @(Get-Process MultiPrint -ErrorAction SilentlyContinue)
+    $offset = Log-Length
+    Start-Process -FilePath $App -ArgumentList '--unregister', '--silent' -Wait
+    Start-Sleep -Seconds 3
+    $alive = @($opened | Where-Object { -not $_.HasExited })
+    $removed = -not (Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11')
+    Log "Menu removido com o MultiPrint aberto. Log do MultiPrint:`n$(New-LogLines $offset)"
+    $line = 'remover-com-janela-aberta: ' + $(if ($removed -and $opened.Count -gt 0 -and $alive.Count -eq $opened.Count) { 'OK (pacote removido; o MultiPrint continuou aberto)' }
+        else { "FALHOU (pacote removido: $removed; MultiPrint abertos antes: $($opened.Count), depois: $($alive.Count))" })
+    Log $line
+    $results.Add($line)
+    Stop-MultiPrint
+    $offset = Log-Length
+    Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
+    Log "Registrado de novo. Log do MultiPrint:`n$(New-LogLines $offset)"
 }
 
 Log ("Resultado:`n" + ($results -join "`n"))

@@ -107,8 +107,10 @@ namespace MultiPrint
             Application.ThreadException += (s, e) => ReportException(e.Exception, false);
             AppDomain.CurrentDomain.UnhandledException += (s, e) => ReportException(e.ExceptionObject as Exception, true);
 
+            string package = Windows11Menu.CurrentPackage();
             Log.Info("Iniciado com " + paths.Count + " argumento(s)" + (lists.Count > 0 ? " e lista de arquivos" : string.Empty) + "; .NET " + Environment.Version +
-                     (IntPtr.Size == 8 ? " 64 bits" : " 32 bits") + "; Windows " + Environment.OSVersion.Version);
+                     (IntPtr.Size == 8 ? " 64 bits" : " 32 bits") + "; Windows " + Environment.OSVersion.Version +
+                     (package != null ? "; no pacote " + package : string.Empty));
 
             // The files of the context menu (MultiPrint.Menu.exe writes them to a list: any number fits).
             foreach (string list in lists)

@@ -1,5 +1,6 @@
 # Tests "Imprimir com MultiPrint" in the Explorer context menu on a real Windows desktop:
-# tools/tests/menu-de-contexto.ps1.
+# tools/tests/menu-de-contexto.ps1. The runner (Windows Server 2025) has the menu of Windows 11, so the first
+# menu (identity package of installer/menu-windows-11) is tested too.
 name: Menu do botão direito
 
 on:
@@ -7,6 +8,9 @@ on:
   push:
     paths:
       - 'src/MultiPrint/**'
+      - 'src/MultiPrint.Shell/**'
+      - 'installer/menu-windows-11/**'
+      - 'build/build-menu-windows-11.ps1'
       - 'tools/tests/**'
       - 'tools/screenshots/Shot.cs'
       - '.github/workflows/menu-de-contexto.yml'
@@ -17,7 +21,7 @@ permissions:
 jobs:
   menu:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +39,8 @@ jobs:
           ./build/fetch-pdfium.ps1
           dotnet build src/MultiPrint/MultiPrint.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          $version = (Select-Xml -Path src/MultiPrint/MultiPrint.csproj -XPath '//Version').Node.InnerText
+          ./build/build-menu-windows-11.ps1 -Version $version
           dotnet build tests/MultiPrint.SmokeTest/MultiPrint.SmokeTest.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -49,7 +55,7 @@ jobs:
       # registry view (see the PlatformTarget comment in src/MultiPrint/MultiPrint.csproj).
       - name: Testar o menu do botão direito
         shell: powershell
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: |
           ./tools/tests/menu-de-contexto.ps1 -App src\MultiPrint\bin\Release\MultiPrint.exe -Files 'C:\Teste\Arquivos' `
             -Output "$env:RUNNER_TEMP\menu" -SmokeTest tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe

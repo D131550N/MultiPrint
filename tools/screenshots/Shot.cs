@@ -366,6 +366,16 @@ public static class Shot
         keybd_event(0x10, 0, 2, UIntPtr.Zero);
     }
 
+    /// <summary>Right click: on Windows 11 it opens the new context menu, the one before "Mostrar mais opções".</summary>
+    public static void RightClick(int x, int y)
+    {
+        SetCursorPos(x, y);
+        Thread.Sleep(100);
+        mouse_event(0x0008, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(40);
+        mouse_event(0x0010, 0, 0, 0, UIntPtr.Zero);
+    }
+
     public static void LeftClick(int x, int y)
     {
         SetCursorPos(x, y);

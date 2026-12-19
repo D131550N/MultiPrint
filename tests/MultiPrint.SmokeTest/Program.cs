@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
+using System.Xml;
 using MultiPrint.Core;
 using MultiPrint.Pdf;
 using MultiPrint.Printing;
@@ -66,6 +69,7 @@ namespace MultiPrint.SmokeTest
                 TestLayout();
                 TestPix(outDir);
                 TestMenuServer(outDir);
+                TestWindows11Menu();
                 if (noPrinter)
                 {
                     Console.WriteLine("Impressão: PULADA (--no-printer)");
@@ -422,6 +426,119 @@ namespace MultiPrint.SmokeTest
             Check(ComServer.ServerPathFor(@"C:\Programas\MultiPrint\MultiPrint.exe") == @"C:\Programas\MultiPrint\MultiPrint.Menu.exe" &&
                   ComServer.MainPathFor(@"C:\Programas\MultiPrint\MultiPrint.Menu.exe") == @"C:\Programas\MultiPrint\MultiPrint.exe",
                 "MultiPrint.Menu.exe e MultiPrint.exe na mesma pasta");
+        }
+
+        // ------------------------------------------------------------------ first menu of Windows 11
+
+        private static void TestWindows11Menu()
+        {
+            Console.WriteLine("Menu do Windows 11 (installer\\menu-windows-11, src\\MultiPrint.Shell)");
+            string root = FindRepository();
+            if (root == null)
+            {
+                Console.WriteLine("  Pasta do código-fonte não encontrada: pulado");
+                return;
+            }
+
+            var manifest = new XmlDocument();
+            manifest.Load(Path.Combine(root, @"installer\menu-windows-11\AppxManifest.xml"));
+            var ns = new XmlNamespaceManager(manifest.NameTable);
+            ns.AddNamespace("m", "http://schemas.microsoft.com/appx/manifest/foundation/windows10");
+            ns.AddNamespace("com", "http://schemas.microsoft.com/appx/manifest/com/windows10");
+            ns.AddNamespace("desktop5", "http://schemas.microsoft.com/appx/manifest/desktop/windows10/5");
+
+            var identity = (XmlElement)manifest.SelectSingleNode("/m:Package/m:Identity", ns);
+            Check(identity != null && identity.GetAttribute("Name") == Windows11Menu.PackageName && identity.GetAttribute("Publisher") == Windows11Menu.Publisher,
+                "pacote " + Windows11Menu.PackageName + ", editor " + Windows11Menu.Publisher);
+
+            // Every type MultiPrint opens, and folders; nothing else.
+            var expected = new List<string>(FileTypes.AllExtensions);
+            expected.Add("Directory");
+            var listed = new List<string>();
+            int verbs = 0, sameCommand = 0;
+            foreach (XmlElement item in manifest.SelectNodes("//desktop5:ItemType", ns))
+            {
+                listed.Add(item.GetAttribute("Type"));
+                foreach (XmlElement verb in item.SelectNodes("desktop5:Verb", ns))
+                {
+                    verbs++;
+                    if (verb.GetAttribute("Clsid") == Windows11Menu.CommandClsid)
+                        sameCommand++;
+                }
+            }
+
+            List<string> missing = expected.FindAll(type => !listed.Contains(type));
+            List<string> extra = listed.FindAll(type => !expected.Contains(type));
+            Check(missing.Count == 0 && extra.Count == 0 && listed.Count == expected.Count,
+                "tipos do menu = os que o MultiPrint abre + pastas (" + listed.Count + "; faltam: " + string.Join(" ", missing.ToArray()) +
+                "; sobram: " + string.Join(" ", extra.ToArray()) + ")");
+            Check(verbs == listed.Count && sameCommand == verbs, "um comando por tipo, todos com o CLSID " + Windows11Menu.CommandClsid);
+
+            var server = (XmlElement)manifest.SelectSingleNode("//com:SurrogateServer/com:Class", ns);
+            Check(server != null && server.GetAttribute("Id") == Windows11Menu.CommandClsid &&
+                  server.GetAttribute("Path") == Windows11Menu.FolderName + @"\$(Architecture)\MultiPrint.Shell.dll",
+                "servidor COM do pacote: " + (server != null ? server.GetAttribute("Path") : "ausente"));
+
+            // CLSID_MenuCommand = { 0xc59933d7, 0x912d, 0x47a3, { 0x85, 0x17, ... } } in the DLL.
+            string cpp = File.ReadAllText(Path.Combine(root, @"src\MultiPrint.Shell\MultiPrintShell.cpp"));
+            Match clsid = Regex.Match(cpp, @"CLSID_MenuCommand\s*=\s*\{\s*0x(\w+),\s*0x(\w+),\s*0x(\w+),\s*\{([^}]*)\}");
+            Guid inDll = Guid.Empty;
+            if (clsid.Success)
+            {
+                string[] bytes = clsid.Groups[4].Value.Split(',');
+                var tail = new byte[bytes.Length];
+                for (int i = 0; i < bytes.Length && bytes.Length == 8; i++)
+                    tail[i] = Convert.ToByte(bytes[i].Trim(), 16);
+                if (bytes.Length == 8)
+                    inDll = new Guid(Convert.ToInt32(clsid.Groups[1].Value, 16), Convert.ToInt16(clsid.Groups[2].Value, 16),
+                        Convert.ToInt16(clsid.Groups[3].Value, 16), tail);
+            }
+
+            Check(inDll == new Guid(Windows11Menu.CommandClsid), "CLSID da DLL: " + inDll.ToString("B").ToUpperInvariant());
+
+            // What build-menu-windows-11.ps1 made, when it ran (build-release.ps1 on Windows).
+            string built = Path.Combine(root, @"src\MultiPrint\bin\Release\" + Windows11Menu.FolderName);
+            if (!Directory.Exists(built))
+            {
+                Console.WriteLine("  " + built + " não existe (build-menu-windows-11.ps1 não rodou): arquivos não conferidos");
+                return;
+            }
+
+            foreach (string arch in new[] { "x64", "arm64" })
+            {
+                string dll = Path.Combine(Path.Combine(built, arch), "MultiPrint.Shell.dll");
+                string package = Path.Combine(built, "MultiPrint-" + arch + ".msix");
+                Check(File.Exists(dll) && File.Exists(package), arch + ": MultiPrint.Shell.dll (" + Size(dll) + ") e MultiPrint-" + arch + ".msix (" + Size(package) + ")");
+            }
+
+            string cer = Path.Combine(built, "MultiPrint.cer");
+            if (File.Exists(cer))
+            {
+                var certificate = new X509Certificate2(File.ReadAllBytes(cer));
+                Check(certificate.Subject == Windows11Menu.Publisher && certificate.Issuer == Windows11Menu.Publisher && !certificate.HasPrivateKey,
+                    "certificado " + certificate.Subject + " (só a parte pública), válido até " + certificate.NotAfter.ToString("yyyy-MM-dd"));
+            }
+            else
+            {
+                Check(false, "MultiPrint.cer ausente");
+            }
+        }
+
+        private static string Size(string path)
+        {
+            return File.Exists(path) ? new FileInfo(path).Length + " bytes" : "ausente";
+        }
+
+        /// <summary>The folder with installer\menu-windows-11, above the test (the clone of the repository).</summary>
+        private static string FindRepository()
+        {
+            for (DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); dir != null; dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, @"installer\menu-windows-11\AppxManifest.xml")))
+                    return dir.FullName;
+            }
+
+            return null;
         }
 
         private static void TestLayout()

@@ -25,8 +25,8 @@ COMO USAR
 Pelo Explorador de Arquivos:
   1. Selecione os arquivos (quantos quiser), clique com o botão direito e escolha
      "Imprimir com MultiPrint".
-     - No Windows 11 o item fica no menu completo: clique em "Mostrar mais opções"
-       (ou segure a tecla Shift enquanto clica com o botão direito).
+     - No Windows 11 o item aparece logo no primeiro menu. Ele também continua no
+       menu completo ("Mostrar mais opções").
      - Em uma pasta: botão direito > "Imprimir arquivos com MultiPrint"
        (pega os PDFs, as imagens e os documentos da pasta e das subpastas; os
        textos entram se você ligar em "Opções").
@@ -86,7 +86,8 @@ Versão portátil (MultiPrint-...-portatil.zip):
   - Na primeira vez ele mesmo coloca os itens no menu do botão direito (só para o
     seu usuário). Para tirar: "Opções" e desmarque os itens.
   - Mantenha juntos o MultiPrint.exe, o MultiPrint.Menu.exe (que atende o menu do
-    botão direito), os dois arquivos .config e as pastas x86, x64 e arm64.
+    botão direito), os dois arquivos .config e as pastas x86, x64, arm64 e
+    menu-windows-11 (a do item no primeiro menu do Windows 11).
 
 Requisitos: nada para instalar. O Windows 7 usa o .NET Framework 3.5 que já vem
 com ele; o Windows 8.1, 10 e 11 usam o .NET Framework 4 que já vem com eles.
@@ -98,7 +99,8 @@ tem assinatura digital paga. Clique em "Mais informações" > "Executar assim me
 PROBLEMAS
 ---------
 - O item não aparece no menu: abra o MultiPrint uma vez e confira em "Opções".
-  No Windows 11, ele fica em "Mostrar mais opções".
+  No Windows 11, se ele não estiver no primeiro menu, procure em "Mostrar mais opções"
+  (ou segure Shift ao clicar com o botão direito).
 - Uma página saiu errada: em "Avançado", mude o "Modo" para "Imagem 300 dpi".
 - Documento do Word, Excel ou PowerPoint não imprime: instale o Microsoft Office ou
   o LibreOffice (gratuito, libreoffice.org). A janela "Sobre" mostra qual está em uso.

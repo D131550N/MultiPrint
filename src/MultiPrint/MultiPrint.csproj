@@ -32,8 +32,8 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
 
     <!-- Version of a release: build\build-release.ps1 -Version 1.2.3 overrides it (see README). -->
-    <Version>1.1.1</Version>
-    <FileVersion>1.1.1.0</FileVersion>
+    <Version>1.2.0</Version>
+    <FileVersion>1.2.0.0</FileVersion>
     <!-- "Product version" in the file properties shows 1.0.0, not 1.0.0+<commit>. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>MultiPrint</Product>

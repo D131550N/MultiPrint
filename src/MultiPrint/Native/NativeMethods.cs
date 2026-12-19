@@ -4,7 +4,7 @@ using System.Text;
 
 namespace MultiPrint.Native
 {
-    /// <summary>Win32 declarations used by MultiPrint. Everything here exists on Windows 7 SP1 and later.</summary>
+    /// <summary>Win32 declarations used by MultiPrint. Everything here exists on Windows 7 SP1 and later, except where noted.</summary>
     internal static class NativeMethods
     {
         // ------------------------------------------------------------------ kernel32
@@ -21,6 +21,46 @@ namespace MultiPrint.Native
 
         public const uint SEM_FAILCRITICALERRORS = 0x0001;
         public const uint SEM_NOOPENFILEERRORBOX = 0x8000;
+
+        [DllImport("kernel32.dll")]
+        public static extern IntPtr GetCurrentProcess();
+
+        /// <summary>Windows 10 version 1709 and later (EntryPointNotFoundException before).</summary>
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsWow64Process2(IntPtr hProcess, out ushort pProcessMachine, out ushort pNativeMachine);
+
+        public const ushort IMAGE_FILE_MACHINE_I386 = 0x014C;
+        public const ushort IMAGE_FILE_MACHINE_AMD64 = 0x8664;
+        public const ushort IMAGE_FILE_MACHINE_ARM64 = 0xAA64;
+
+        /// <summary>appmodel.h, Windows 8 and later (MultiPrint uses it on Windows 11 only).</summary>
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct PACKAGE_ID
+        {
+            public uint reserved;
+            public uint processorArchitecture;
+            public ulong version;
+            public string name;
+            public string publisher;
+            public string resourceId;
+            public string publisherId;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        public static extern int PackageFamilyNameFromId(ref PACKAGE_ID packageId, ref uint packageFamilyNameLength, StringBuilder packageFamilyName);
+
+        /// <summary>The packages of a family registered for the current user.</summary>
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetPackagesByPackageFamily(string packageFamilyName, ref uint count, IntPtr[] packageFullNames, ref uint bufferLength, char[] buffer);
+
+        public const int ERROR_INSUFFICIENT_BUFFER = 122;
+
+        /// <summary>Windows 8 and later: the package this process runs in; APPMODEL_ERROR_NO_PACKAGE when none.</summary>
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, StringBuilder packageFullName);
+
+        public const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
         [DllImport("kernel32.dll")]
         public static extern IntPtr GlobalLock(IntPtr hMem);

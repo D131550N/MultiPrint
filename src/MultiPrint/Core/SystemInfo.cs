@@ -16,6 +16,48 @@ namespace MultiPrint.Core
             }
         }
 
+        /// <summary>The build number of Windows, for example 26100 (Windows 11 starts at 22000).</summary>
+        public static int WindowsBuild
+        {
+            get
+            {
+                int build;
+                return int.TryParse(CurrentVersion("CurrentBuildNumber") as string, out build) ? build : Environment.OSVersion.Version.Build;
+            }
+        }
+
+        /// <summary>The processor Windows runs on, as the folders of MultiPrint name it: "x64", "arm64" or "x86".</summary>
+        public static string NativeArchitecture
+        {
+            get
+            {
+                try
+                {
+                    ushort process, native;
+                    if (NativeMethods.IsWow64Process2(NativeMethods.GetCurrentProcess(), out process, out native))
+                    {
+                        if (native == NativeMethods.IMAGE_FILE_MACHINE_ARM64)
+                            return "arm64";
+                        if (native == NativeMethods.IMAGE_FILE_MACHINE_AMD64)
+                            return "x64";
+                        if (native == NativeMethods.IMAGE_FILE_MACHINE_I386)
+                            return "x86";
+                    }
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Before Windows 10 version 1709: the variables below tell it.
+                }
+
+                string name = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432");
+                if (string.IsNullOrEmpty(name))
+                    name = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE");
+                if (string.Equals(name, "ARM64", StringComparison.OrdinalIgnoreCase))
+                    return "arm64";
+                return Is64BitWindows ? "x64" : "x86";
+            }
+        }
+
         /// <summary>For example "Windows 11 24H2 (build 26100.2033, 64 bits)" or "Windows 7 Service Pack 1 (build 7601, 64 bits)".</summary>
         public static string WindowsDescription()
         {

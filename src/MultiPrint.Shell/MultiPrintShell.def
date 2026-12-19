@@ -1,0 +1,4 @@
+; Exports of MultiPrint.Shell.dll (see MultiPrintShell.cpp).
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

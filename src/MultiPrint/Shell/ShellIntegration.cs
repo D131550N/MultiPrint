@@ -14,6 +14,7 @@ namespace MultiPrint.Shell
     ///    any default app) and "Imprimir arquivos com MultiPrint" on folders,
     ///    implemented with the DropTarget verb method + a COM local server, MultiPrint.Menu.exe (see <see cref="ComServer"/>),
     ///    so the whole selection arrives at once, with no 15-item limit and no command-line length limit;
+    ///  - the same command in the first menu of Windows 11, for the current user (see <see cref="Windows11Menu"/>);
     ///  - an optional "Send to" shortcut.
     /// Per-user registration (HKCU) needs no administrator rights; --all-users writes to HKLM.
     /// </summary>
@@ -242,6 +243,9 @@ namespace MultiPrint.Shell
             NotifyShell();
             Log.Info("Integração " + (allUsers ? "(todos os usuários)" : "(usuário)") + ": pdf=" + pdf + " pasta=" + folder + " enviar-para=" + sendTo +
                      " exe=" + exe + " servidor=" + server);
+            // Per user: for all users, each user's MultiPrint registers it at its first start (EnsureRegistered).
+            if (!allUsers)
+                Windows11Menu.Update(exe, pdf || folder);
         }
 
         public static void RemoveAll(bool allUsers)
@@ -267,6 +271,7 @@ namespace MultiPrint.Shell
 
             NotifyShell();
             Log.Info("Integração removida " + (allUsers ? "(todos os usuários)" : "(usuário)"));
+            Windows11Menu.Unregister(allUsers);
         }
 
         /// <summary>
@@ -307,6 +312,10 @@ namespace MultiPrint.Shell
                     changed = true;
                 }
             }
+
+            // The first menu of Windows 11 follows the installation the classic menu belongs to.
+            if ((pdf || folder) && serverIsUs && Windows11Menu.EnsureRegistered(exe))
+                changed = true;
 
             return changed;
         }

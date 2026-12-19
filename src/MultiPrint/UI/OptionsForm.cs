@@ -65,13 +65,23 @@ namespace MultiPrint.UI
             layout.Controls.Add(_folderMenu);
             layout.Controls.Add(_sendTo);
 
-            string note = "No Windows 11, estes itens aparecem no menu clássico: clique em \"Mostrar mais opções\" ou segure Shift ao clicar com o botão direito.";
+            var notes = new List<string>();
+            if (Windows11Menu.IsWindows11)
+            {
+                notes.Add(Windows11Menu.IsRegistered()
+                    ? "No Windows 11, os dois primeiros itens aparecem logo no primeiro menu do botão direito; o \"Enviar para\" fica em \"Mostrar mais opções\"."
+                    : "No Windows 11, estes itens aparecem no menu clássico: clique em \"Mostrar mais opções\" ou segure Shift ao clicar com o botão direito.");
+            }
+
             if (ShellIntegration.PdfVerbOnlyForAllUsers || ShellIntegration.FolderVerbOnlyForAllUsers)
-                note += "\nA integração foi instalada para todos os usuários; para removê-la, desinstale o MultiPrint.";
-            var hint = Ui.Hint(note);
-            hint.MaximumSize = new Size(Ui.S(520), 0);
-            hint.Margin = Ui.P(20, 2, 0, 4);
-            layout.Controls.Add(hint);
+                notes.Add("A integração foi instalada para todos os usuários; para removê-la, desinstale o MultiPrint.");
+            if (notes.Count > 0)
+            {
+                var hint = Ui.Hint(string.Join("\n", notes.ToArray()));
+                hint.MaximumSize = new Size(Ui.S(520), 0);
+                hint.Margin = Ui.P(20, 2, 0, 4);
+                layout.Controls.Add(hint);
+            }
 
             layout.Controls.Add(Ui.SectionTitle("Comportamento"));
             _subfolders = Check("Incluir subpastas ao adicionar uma pasta", settings.GetBool("IncludeSubfolders", true));

@@ -1,0 +1,32 @@
+// Version information of MultiPrint.Shell.dll. version.h is written by build/build-menu-windows-11.ps1.
+#include <windows.h>
+#include "version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION MULTIPRINT_VERSION_NUMBERS
+ PRODUCTVERSION MULTIPRINT_VERSION_NUMBERS
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041604b0"
+        BEGIN
+            VALUE "CompanyName", "MultiPrint"
+            VALUE "FileDescription", "MultiPrint - menu do Windows 11"
+            VALUE "FileVersion", MULTIPRINT_VERSION_TEXT
+            VALUE "InternalName", "MultiPrint.Shell"
+            VALUE "LegalCopyright", "Copyright (C) 2026"
+            VALUE "OriginalFilename", "MultiPrint.Shell.dll"
+            VALUE "ProductName", "MultiPrint"
+            VALUE "ProductVersion", MULTIPRINT_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x416, 1200
+    END
+END

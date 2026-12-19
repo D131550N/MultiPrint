@@ -3,11 +3,13 @@
 #   MultiPrint-<versão>-instalador.exe  (when Inno Setup 6 is installed, or -Iscc points to ISCC.exe)
 #
 # Needs the .NET SDK (6 or newer): https://dotnet.microsoft.com/download
+# and, for "Imprimir com MultiPrint" in the first menu of Windows 11, Visual Studio (or its Build Tools) with the
+# C++ tools and the Windows SDK: see build-menu-windows-11.ps1. -SemMenuWindows11 leaves that menu out.
 # Examples:
 #   powershell -ExecutionPolicy Bypass -File build\build-release.ps1
 #   powershell -ExecutionPolicy Bypass -File build\build-release.ps1 -Version 1.0.1 -Iscc C:\InnoSetup\ISCC.exe
 # -Version (format 1.2.3) overrides <Version> of src\MultiPrint\MultiPrint.csproj.
-param([string]$Iscc, [string]$Version)
+param([string]$Iscc, [string]$Version, [switch]$SemMenuWindows11)
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -23,6 +25,16 @@ $env:DOTNET_NOLOGO = '1'
 dotnet build $Csproj -c Release "-p:Version=$Version" "-p:FileVersion=$Version.0"
 if ($LASTEXITCODE -ne 0) { throw 'Falha na compilação.' }
 
+$menu = [IO.Path]::Combine($Out, 'menu-windows-11')
+if ($SemMenuWindows11) {
+    # A folder left by an earlier build would be of another version.
+    if (Test-Path $menu) { Remove-Item -Recurse -Force $menu }
+    Write-Warning 'Sem o menu do Windows 11 (-SemMenuWindows11): no Windows 11 o MultiPrint fica só em "Mostrar mais opções".'
+}
+else {
+    & ([IO.Path]::Combine($PSScriptRoot, 'build-menu-windows-11.ps1')) -Version $Version -Out $Out
+}
+
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 $stage = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'multiprint-' + [Guid]::NewGuid().ToString('N'))
 $app = [IO.Path]::Combine($stage, 'MultiPrint')
@@ -37,6 +49,7 @@ try {
         New-Item -ItemType Directory -Force -Path $archDir | Out-Null
         Copy-Item ([IO.Path]::Combine($Out, $arch, 'pdfium.dll')) $archDir
     }
+    if (Test-Path $menu) { Copy-Item $menu $app -Recurse }
 
     $zip = [IO.Path]::Combine($Dist, "MultiPrint-$Version-portatil.zip")
     if (Test-Path $zip) { Remove-Item $zip }

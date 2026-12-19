@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Identity package of MultiPrint: puts "Imprimir com MultiPrint" in the first File Explorer menu of Windows 11,
+  the one shown before "Mostrar mais opções". Windows 11 only shows there commands of programs with package
+  identity; this package gives it to the MultiPrint folder (registered with Add-AppxPackage -ExternalLocation, see
+  src/MultiPrint/Shell/Windows11Menu.cs) and declares the command, MultiPrint.Shell.dll
+  (src/MultiPrint.Shell/MultiPrintShell.cpp).
+
+  build/build-menu-windows-11.ps1 fills in $(Version) and $(Architecture) (x64, arm64), packs it with MakeAppx and
+  signs it. The ItemType list holds every extension of FileTypes.cs (the smoke test checks it) and Directory.
+-->
+<Package IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap"
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10">
+  <Identity Name="MultiPrint.MenuDoWindows11" Publisher="CN=MultiPrint" Version="$(Version)" ProcessorArchitecture="$(Architecture)" />
+  <Properties>
+    <DisplayName>MultiPrint</DisplayName>
+    <PublisherDisplayName>MultiPrint</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="pt-br" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="MultiPrint" Executable="MultiPrint.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="MultiPrint" Description="Imprimir vários arquivos de uma só vez"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="MultiPrint - menu do Windows 11">
+              <com:Class Id="C59933D7-912D-47A3-8517-35A3C0E553B3" Path="menu-windows-11\$(Architecture)\MultiPrint.Shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type=".pdf"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jpg"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jpeg"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jpe"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".jfif"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".png"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".bmp"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".dib"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".gif"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tif"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tiff"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".emf"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".wmf"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".txt"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".text"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".log"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".csv"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".doc"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".docx"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".docm"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".dot"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".dotx"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".dotm"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".rtf"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".odt"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xls"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsx"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsm"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xlsb"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".ods"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".ppt"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".pptx"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".pptm"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".pps"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".ppsx"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".odp"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+            <desktop5:ItemType Type="Directory"><desktop5:Verb Id="MultiPrint" Clsid="C59933D7-912D-47A3-8517-35A3C0E553B3" /></desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>
