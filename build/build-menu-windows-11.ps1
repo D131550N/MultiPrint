@@ -69,7 +69,7 @@ try {
         $compile = "rc /nologo /I `"$work`" /fo version.res `"$rc`" && " +
             "cl /nologo /utf-8 /O2 /MT /W4 /GS /guard:cf /EHs-c- /GR- /DUNICODE /D_UNICODE /LD `"$cpp`" version.res " +
             "/link /DEF:`"$def`" /OUT:`"$dll`" /IMPLIB:MultiPrint.Shell.lib /GUARD:CF /DYNAMICBASE /NXCOMPAT " +
-            "ole32.lib uuid.lib advapi32.lib user32.lib"
+            "ole32.lib oleaut32.lib uuid.lib advapi32.lib user32.lib"
         cmd /c "call `"$vcvars`" $($targets[$arch]) >nul && cd /d `"$obj`" && $compile"
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dll)) { throw "Falha ao compilar MultiPrint.Shell.dll ($arch)." }
         Write-Host "MultiPrint.Shell.dll ($arch): $((Get-Item $dll).Length) bytes"

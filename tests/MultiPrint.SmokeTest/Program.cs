@@ -434,12 +434,6 @@ namespace MultiPrint.SmokeTest
         {
             Console.WriteLine("Menu do Windows 11 (installer\\menu-windows-11, src\\MultiPrint.Shell)");
 
-            // MultiPrint.exe opened inside the package starts itself again with the same arguments.
-            Check(Windows11Menu.ArgumentsOf("\"C:\\Pasta com espaço\\MultiPrint.exe\" --lista \"C:\\Temp\\MultiPrint-lista-1.txt\"") ==
-                  "--lista \"C:\\Temp\\MultiPrint-lista-1.txt\"", "argumentos sem o programa (caminho entre aspas)");
-            Check(Windows11Menu.ArgumentsOf("C:\\MultiPrint\\MultiPrint.exe   a.pdf \"b c.pdf\"") == "a.pdf \"b c.pdf\"", "argumentos sem o programa (caminho sem aspas)");
-            Check(Windows11Menu.ArgumentsOf("\"C:\\x\\MultiPrint.exe\"") == string.Empty, "só o programa, sem argumentos");
-
             string root = FindRepository();
             if (root == null)
             {

@@ -50,9 +50,6 @@ namespace MultiPrint.Shell
         /// <summary>The copy of MultiPrint.exe that <see cref="TurnOn"/> runs as administrator: see <see cref="TrustCertificateHere"/>.</summary>
         public const string TrustSwitch = "--trust-menu-certificate";
 
-        /// <summary>Given to the copy of MultiPrint.exe that <see cref="StartOutsidePackage"/> starts.</summary>
-        private const string RestartedVariable = "MULTIPRINT_FORA_DO_PACOTE";
-
         private const string StateKeyPath = @"Software\MultiPrint";
 
         /// <summary>"version|folder" of the last registration; "falhou|version|folder" when it failed.</summary>
@@ -257,8 +254,10 @@ namespace MultiPrint.Shell
         }
 
         /// <summary>
-        /// The package this process runs in, or null. The command of the first menu runs in one (in the COM surrogate
-        /// of Windows), and so does, at first, the MultiPrint.exe it starts: see <see cref="StartOutsidePackage"/>.
+        /// The package this process runs in, or null. The command of the first menu runs in ours (in the COM surrogate
+        /// of Windows). It asks Explorer to start MultiPrint.exe, which then runs outside the package; only where
+        /// Explorer cannot (another shell, a MultiPrint.exe that came from the internet) does it start MultiPrint.exe
+        /// itself, which then runs in the package and closes when the package is removed.
         /// </summary>
         public static string CurrentPackage()
         {
@@ -278,50 +277,6 @@ namespace MultiPrint.Shell
             }
         }
 
-        /// <summary>
-        /// Called first thing by MultiPrint.exe. Started by the command of the first menu, it runs in the package of the
-        /// menu (Windows puts there the processes of a packaged process) and would close when the package is removed: the
-        /// option turned off, an update, uninstalling. MultiPrint.Shell.dll starts it with a policy that takes the
-        /// processes it starts out of the package, so it starts itself again, with the same arguments, and returns
-        /// true: this process just leaves. The copy, marked with <see cref="RestartedVariable"/>, never starts another
-        /// one: if Windows kept it in the package too, it stays there.
-        /// </summary>
-        public static bool StartOutsidePackage()
-        {
-            string package = CurrentPackage();
-            if (!IsOwnPackage(package))
-                return false;
-            if (Environment.GetEnvironmentVariable(RestartedVariable) != null)
-            {
-                Environment.SetEnvironmentVariable(RestartedVariable, null);
-                Log.Info("Menu do Windows 11: o MultiPrint reaberto continua no pacote " + package);
-                return false;
-            }
-
-            try
-            {
-                var start = new ProcessStartInfo(ShellIntegration.ExecutablePath, ArgumentsOf(Environment.CommandLine))
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = Environment.CurrentDirectory,
-                };
-                start.EnvironmentVariables[RestartedVariable] = "1";
-                using (Process copy = Process.Start(start))
-                {
-                    // The command gave this process the right to come to the front; the copy gets it.
-                    NativeMethods.AllowSetForegroundWindow(copy.Id);
-                    Log.Info("Menu do Windows 11: MultiPrint aberto no pacote " + package + "; reaberto fora dele (processo " + copy.Id + ")");
-                }
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Menu do Windows 11: falha ao reabrir o MultiPrint fora do pacote", ex);
-                return false;
-            }
-        }
-
         private static bool IsOwnPackage(string fullName)
         {
             return fullName != null && fullName.StartsWith(PackageName + "_", StringComparison.OrdinalIgnoreCase);
@@ -332,27 +287,6 @@ namespace MultiPrint.Shell
             return IsOwnPackage(CurrentPackage());
         }
 
-        /// <summary>
-        /// The command line without the program, as Windows splits it: "\"C:\x y\MultiPrint.exe\" --lista \"z\"" gives
-        /// "--lista \"z\"" (the name of the program ends at the first blank outside quotes).
-        /// </summary>
-        internal static string ArgumentsOf(string commandLine)
-        {
-            string s = commandLine ?? string.Empty;
-            bool quoted = false;
-            int i = 0;
-            for (; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (c == '"')
-                    quoted = !quoted;
-                else if (!quoted && (c == ' ' || c == '\t'))
-                    break;
-            }
-
-            return s.Substring(i).TrimStart(' ', '\t');
-        }
-
         /// <summary>Registers the package of this version for the current user, from this folder. Waits for it.</summary>
         private static bool Register(string exe, out string error)
         {
@@ -361,7 +295,7 @@ namespace MultiPrint.Shell
             string package = PackageFor(exe);
             if (InOwnPackage())
             {
-                // Removing the package would close this very process (see StartOutsidePackage).
+                // Removing the package would close this very process (see CurrentPackage).
                 error = "O MultiPrint está aberto dentro do pacote do menu; feche-o e abra-o pelo menu Iniciar.";
                 Log.Info("Menu do Windows 11: registro adiado, o MultiPrint roda no pacote " + CurrentPackage());
                 return false;

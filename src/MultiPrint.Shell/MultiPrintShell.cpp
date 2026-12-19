@@ -9,7 +9,8 @@
 // GetState shows the command only where the classic verb is registered, so the Options dialog and --unregister
 // rule both menus. Invoke writes the selected paths to a list in the temporary folder, one per line, and starts
 // MultiPrint.exe --lista <file>, which shows them (in the window already open, if there is one), as
-// MultiPrint.Menu.exe does for the classic verb; MultiPrint.exe then runs outside the package (see StartProgram).
+// MultiPrint.Menu.exe does for the classic verb. Explorer starts it, so that it runs outside the package (see
+// StartProgram).
 //
 // Plain Win32 and COM, no C++ library. Built for x64 and ARM64 by build/build-menu-windows-11.ps1 (MSVC);
 // also compiles with MinGW-w64.
@@ -23,7 +24,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <objbase.h>
+#include <oleauto.h>
+#include <servprov.h>
 #include <shobjidl.h>
+#include <exdisp.h>
+#include <shldisp.h>
 #include <new>
 
 // The class of the command. The same CLSID is in installer/menu-windows-11/AppxManifest.xml.
@@ -104,6 +109,15 @@ static void AppendNumber(wchar_t* buffer, size_t capacity, unsigned long value, 
         reversed[i] = text[n - 1 - i];
     reversed[n] = L'\0';
     Append(buffer, capacity, reversed);
+}
+
+static void AppendHex(wchar_t* buffer, size_t capacity, unsigned long value)
+{
+    wchar_t text[11] = L"0x";
+    for (int i = 0; i < 8; i++)
+        text[2 + i] = L"0123456789ABCDEF"[(value >> (28 - 4 * i)) & 0xF];
+    text[10] = L'\0';
+    Append(buffer, capacity, text);
 }
 
 // For IExplorerCommand: the caller frees the copy with CoTaskMemFree.
@@ -380,54 +394,124 @@ static bool WriteList(const Utf8Text& text, wchar_t* list, size_t capacity)
     return ok;
 }
 
-#ifndef PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY
-#define PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY 0x00020012 // ProcThreadAttributeValue(18, FALSE, TRUE, FALSE)
-#endif
-#ifndef PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE
-#define PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE 0x01
-#endif
+// The shell automation of StartThroughExplorer (exdisp.h, shldisp.h, servprov.h, shlguid.h and shobjidl.h), here
+// so that no import library has to provide it.
+static const CLSID ShellWindowsClass = { 0x9ba05972, 0xf6a8, 0x11cf, { 0xa4, 0x42, 0x00, 0xa0, 0xc9, 0x0a, 0x8f, 0x39 } };
+static const IID ShellWindowsIid = { 0x85cb6900, 0x4d95, 0x11cf, { 0x96, 0x0c, 0x00, 0x80, 0xc7, 0xf4, 0xee, 0x85 } };
+static const IID ServiceProviderIid = { 0x6d5140c1, 0x7436, 0x11ce, { 0x80, 0x34, 0x00, 0xaa, 0x00, 0x60, 0x09, 0xfa } };
+static const GUID TopLevelBrowserService = { 0x4c96be40, 0x915c, 0x11cf, { 0x99, 0xd3, 0x00, 0xaa, 0x00, 0x4a, 0xe8, 0x37 } };
+static const IID ShellBrowserIid = { 0x000214e2, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+static const IID FolderViewDualIid = { 0xe7a1af80, 0x4d96, 0x11cf, { 0x96, 0x0c, 0x00, 0x80, 0xc7, 0xf4, 0xee, 0x85 } };
+static const IID ShellDispatch2Iid = { 0xa4c6892c, 0x3ba9, 0x11d2, { 0x9d, 0xea, 0x00, 0xc0, 0x4f, 0xb1, 0x61, 0x62 } };
+static const long DesktopFolder = 0; // CSIDL_DESKTOP
 
-// An attribute list that takes the processes MultiPrint.exe starts out of the package of this command (see
-// StartProgram), or null where Windows does not accept it. Freed with FreeBreakaway.
-static LPPROC_THREAD_ATTRIBUTE_LIST NewBreakaway(DWORD* policy)
+template <class T> static void Release(T*& object)
 {
-    SIZE_T size = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
-    if (size == 0)
-        return nullptr;
-    LPPROC_THREAD_ATTRIBUTE_LIST list = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, size));
-    if (list == nullptr)
-        return nullptr;
-    if (!InitializeProcThreadAttributeList(list, 1, 0, &size))
+    if (object != nullptr)
     {
-        HeapFree(GetProcessHeap(), 0, list);
-        return nullptr;
+        object->Release();
+        object = nullptr;
     }
-    *policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE;
-    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, policy, sizeof(*policy), nullptr, nullptr))
-    {
-        DeleteProcThreadAttributeList(list);
-        HeapFree(GetProcessHeap(), 0, list);
-        return nullptr;
-    }
-    return list;
 }
 
-static void FreeBreakaway(LPPROC_THREAD_ATTRIBUTE_LIST list)
+// Asks Explorer to start the program, as it starts what is double-clicked: IShellDispatch2::ShellExecute of the
+// desktop ("How can I launch an unelevated process from my elevated process?", The Old New Thing). The program is
+// then a process of Explorer, outside the package of this command.
+static HRESULT StartThroughExplorer(const wchar_t* program, const wchar_t* parameters, const wchar_t* folder)
 {
-    if (list == nullptr)
-        return;
-    DeleteProcThreadAttributeList(list);
-    HeapFree(GetProcessHeap(), 0, list);
+    IShellWindows* windows = nullptr;
+    IDispatch* desktop = nullptr;
+    IServiceProvider* provider = nullptr;
+    IShellBrowser* browser = nullptr;
+    IShellView* view = nullptr;
+    IDispatch* background = nullptr;
+    IShellFolderViewDual* folderView = nullptr;
+    IDispatch* application = nullptr;
+    IShellDispatch2* shell = nullptr;
+
+    HRESULT hr = CoCreateInstance(ShellWindowsClass, nullptr, CLSCTX_LOCAL_SERVER, ShellWindowsIid, reinterpret_cast<void**>(&windows));
+    if (SUCCEEDED(hr))
+    {
+        VARIANT location;
+        VariantInit(&location);
+        location.vt = VT_I4;
+        location.lVal = DesktopFolder;
+        VARIANT root;
+        VariantInit(&root);
+        long window = 0;
+        hr = windows->FindWindowSW(&location, &root, SWC_DESKTOP, &window, SWFO_NEEDDISPATCH, &desktop);
+        if (hr == S_FALSE || (SUCCEEDED(hr) && desktop == nullptr))
+            hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND); // no desktop of Explorer (another shell)
+    }
+    if (SUCCEEDED(hr))
+        hr = desktop->QueryInterface(ServiceProviderIid, reinterpret_cast<void**>(&provider));
+    if (SUCCEEDED(hr))
+        hr = provider->QueryService(TopLevelBrowserService, ShellBrowserIid, reinterpret_cast<void**>(&browser));
+    if (SUCCEEDED(hr))
+        hr = browser->QueryActiveShellView(&view);
+    if (SUCCEEDED(hr))
+        hr = view->GetItemObject(SVGIO_BACKGROUND, IID_IDispatch, reinterpret_cast<void**>(&background));
+    if (SUCCEEDED(hr))
+        hr = background->QueryInterface(FolderViewDualIid, reinterpret_cast<void**>(&folderView));
+    if (SUCCEEDED(hr))
+        hr = folderView->get_Application(&application);
+    if (SUCCEEDED(hr) && application == nullptr)
+        hr = E_NOINTERFACE;
+    if (SUCCEEDED(hr))
+        hr = application->QueryInterface(ShellDispatch2Iid, reinterpret_cast<void**>(&shell));
+    if (SUCCEEDED(hr))
+    {
+        BSTR file = SysAllocString(program);
+        VARIANT arguments, directory, operation, show;
+        VariantInit(&arguments);
+        arguments.vt = VT_BSTR;
+        arguments.bstrVal = SysAllocString(parameters);
+        VariantInit(&directory);
+        directory.vt = VT_BSTR;
+        directory.bstrVal = SysAllocString(folder);
+        VariantInit(&operation);
+        operation.vt = VT_BSTR;
+        operation.bstrVal = SysAllocString(L"open");
+        VariantInit(&show);
+        show.vt = VT_I4;
+        show.lVal = SW_SHOWNORMAL;
+        if (file == nullptr || arguments.bstrVal == nullptr || directory.bstrVal == nullptr || operation.bstrVal == nullptr)
+            hr = E_OUTOFMEMORY;
+        else
+            hr = shell->ShellExecute(file, arguments, directory, operation, show);
+        SysFreeString(file);
+        VariantClear(&arguments);
+        VariantClear(&directory);
+        VariantClear(&operation);
+    }
+
+    Release(shell);
+    Release(application);
+    Release(folderView);
+    Release(background);
+    Release(view);
+    Release(browser);
+    Release(provider);
+    Release(desktop);
+    Release(windows);
+    return hr;
+}
+
+// True when the program came from the internet (a Zone.Identifier stream, as in a portable version unpacked by
+// Windows): Explorer would ask each time whether to run it.
+static bool CameFromInternet(const wchar_t* program)
+{
+    wchar_t stream[PathCapacity];
+    return Copy(stream, PathCapacity, program) && Append(stream, PathCapacity, L":Zone.Identifier") &&
+           GetFileAttributesW(stream) != INVALID_FILE_ATTRIBUTES;
 }
 
 // MultiPrint.exe --lista "<list>", from its own folder.
 //
-// This DLL runs in the package of the menu, and Windows starts the processes of a packaged process in its package
-// too: Remove-AppxPackage (the option turned off in Opções, an update) would then close MultiPrint along with it,
-// in the middle of a print. PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE makes the processes that
-// MultiPrint.exe starts leave the package; finding itself in the package, MultiPrint.exe starts itself again and
-// leaves (Windows11Menu.StartOutsidePackage).
+// This DLL runs in the package of the menu, and the processes that a packaged process starts belong to the package
+// too: Remove-AppxPackage (the option turned off in Opções, the package of a new version) would close MultiPrint
+// along with it, in the middle of a print. So Explorer starts it, outside the package; started from here (another
+// shell, a program from the internet), it works the same, only in the package.
 static bool StartProgram(const wchar_t* list)
 {
     wchar_t folder[PathCapacity];
@@ -438,39 +522,44 @@ static bool StartProgram(const wchar_t* list)
         return false;
     }
 
+    wchar_t parameters[PathCapacity + 16];
+    const size_t parametersCapacity = sizeof(parameters) / sizeof(parameters[0]);
     wchar_t command[2 * PathCapacity + 32];
     const size_t capacity = sizeof(command) / sizeof(command[0]);
-    if (!Copy(command, capacity, L"\"") || !Append(command, capacity, program) || !Append(command, capacity, L"\" --lista \"") ||
-        !Append(command, capacity, list) || !Append(command, capacity, L"\""))
+    if (!Copy(parameters, parametersCapacity, L"--lista \"") || !Append(parameters, parametersCapacity, list) ||
+        !Append(parameters, parametersCapacity, L"\"") || !Copy(command, capacity, L"\"") || !Append(command, capacity, program) ||
+        !Append(command, capacity, L"\" ") || !Append(command, capacity, parameters))
     {
         SetLastError(ERROR_FILENAME_EXCED_RANGE);
         return false;
     }
 
-    STARTUPINFOEXW startup;
+    if (CameFromInternet(program))
+    {
+        Log(L"Menu do Windows 11: o MultiPrint.exe veio da internet (Zone.Identifier); aberto direto, no pacote");
+    }
+    else
+    {
+        HRESULT hr = StartThroughExplorer(program, parameters, folder);
+        if (SUCCEEDED(hr))
+        {
+            Log(L"Menu do Windows 11: MultiPrint aberto pelo Explorador, fora do pacote");
+            return true;
+        }
+        wchar_t message[160];
+        Copy(message, 160, L"Menu do Windows 11: o Explorador n\u00e3o abriu o MultiPrint (");
+        AppendHex(message, 160, static_cast<unsigned long>(hr));
+        Append(message, 160, L"); aberto direto, no pacote");
+        Log(message);
+    }
+
+    STARTUPINFOW startup;
     ZeroMemory(&startup, sizeof(startup));
-    startup.StartupInfo.cb = sizeof(startup);
-    DWORD policy = 0;
-    startup.lpAttributeList = NewBreakaway(&policy);
-    if (startup.lpAttributeList == nullptr)
-        LogError(L"sem a pol\u00edtica que tira do pacote os processos do MultiPrint.exe", GetLastError());
+    startup.cb = sizeof(startup);
     PROCESS_INFORMATION process;
     ZeroMemory(&process, sizeof(process));
-    DWORD flags = startup.lpAttributeList != nullptr ? EXTENDED_STARTUPINFO_PRESENT : 0;
-    BOOL started = CreateProcessW(program, command, nullptr, nullptr, FALSE, flags, nullptr, folder, &startup.StartupInfo, &process);
-    if (!started && startup.lpAttributeList != nullptr)
-    {
-        // Without the policy, MultiPrint still opens (in the package).
-        LogError(L"CreateProcess com a pol\u00edtica de sa\u00edda do pacote", GetLastError());
-        started = CreateProcessW(program, command, nullptr, nullptr, FALSE, 0, nullptr, folder, &startup.StartupInfo, &process);
-    }
-    DWORD error = GetLastError();
-    FreeBreakaway(startup.lpAttributeList);
-    if (!started)
-    {
-        SetLastError(error);
+    if (!CreateProcessW(program, command, nullptr, nullptr, FALSE, 0, nullptr, folder, &startup, &process))
         return false;
-    }
     AllowSetForegroundWindow(process.dwProcessId);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);

@@ -39,6 +39,86 @@ Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient,
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\screenshots\Shot.cs')))
 [Shot]::Init()
 
+# WinForms shows the buttons of its toolbars (ToolStrip) to MSAA only: UI Automation does not find them here.
+Add-Type -AssemblyName Accessibility
+Add-Type -ReferencedAssemblies System.Drawing, ([Accessibility.IAccessible].Assembly.Location) -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using Accessibility;
+
+public static class Msaa
+{
+    [DllImport("oleacc.dll")]
+    private static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint objectId, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object accessible);
+
+    [DllImport("oleacc.dll")]
+    private static extern int AccessibleChildren(IAccessible container, int start, int count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 4)] object[] children, out int obtained);
+
+    private const uint ClientObject = 0xFFFFFFFC; // OBJID_CLIENT
+
+    // Where the element named name is on the screen, at any depth under the window; empty when it is not there.
+    public static Rectangle Find(IntPtr window, string name)
+    {
+        return Walk(Root(window), name, new List<string>(), 0);
+    }
+
+    // The names under the window, for the log.
+    public static string Names(IntPtr window)
+    {
+        var names = new List<string>();
+        Walk(Root(window), null, names, 0);
+        return string.Join(" | ", names.ToArray());
+    }
+
+    private static IAccessible Root(IntPtr window)
+    {
+        Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); // IAccessible
+        object root;
+        return AccessibleObjectFromWindow(window, ClientObject, ref iid, out root) == 0 ? root as IAccessible : null;
+    }
+
+    private static Rectangle Walk(IAccessible container, string name, List<string> names, int depth)
+    {
+        if (container == null || depth > 15)
+            return Rectangle.Empty;
+        int count;
+        try { count = container.accChildCount; } catch (Exception) { return Rectangle.Empty; }
+        if (count <= 0)
+            return Rectangle.Empty;
+        var children = new object[count];
+        int obtained;
+        if (AccessibleChildren(container, 0, count, children, out obtained) < 0)
+            return Rectangle.Empty;
+        for (int i = 0; i < obtained; i++)
+        {
+            var child = children[i] as IAccessible;
+            IAccessible owner = child ?? container;
+            object id = child != null ? (object)0 : children[i]; // CHILDID_SELF, or a simple element of the container
+            string text = null;
+            try { text = owner.get_accName(id); } catch (Exception) { }
+            if (!string.IsNullOrEmpty(text))
+                names.Add(text);
+            if (name != null && text == name)
+            {
+                try
+                {
+                    int x, y, width, height;
+                    owner.accLocation(out x, out y, out width, out height, id);
+                    return new Rectangle(x, y, width, height);
+                }
+                catch (Exception) { }
+            }
+            Rectangle found = Walk(child, name, names, depth + 1);
+            if (!found.IsEmpty)
+                return found;
+        }
+        return Rectangle.Empty;
+    }
+}
+'@
+
 $logFile = Join-Path $env:LOCALAPPDATA 'MultiPrint\MultiPrint.log'
 $clsid = '{EFF368F1-A3B1-468B-9BAF-F7EF89B413C7}'
 
@@ -412,10 +492,8 @@ function Save-Options([string]$Picture) {
     try {
         Start-Sleep -Seconds 3 # the check of the menu, in the background, may show its notice
         [Shot]::CaptureScreen([Shot]::Bounds($process.MainWindowHandle), (Join-Path $Output "$Picture-janela.png"))
-        $root = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
-        $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Opções'
-        $button = Wait-For { $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $byName) } 10 'botão Opções'
-        $b = $button.Current.BoundingRectangle
+        $window = $process.MainWindowHandle
+        $b = Wait-For { $r = [Msaa]::Find($window, 'Opções'); if (-not $r.IsEmpty) { $r } } 10 'botão Opções'
         [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
         $dialog = Wait-For { [Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::Text($_) -eq 'Opções do MultiPrint' -and [Shot]::Visible($_) } | Select-Object -First 1 } 10 'Opções do MultiPrint'
         Start-Sleep -Milliseconds 800
@@ -425,16 +503,25 @@ function Save-Options([string]$Picture) {
         Start-Sleep -Seconds 1
     } catch {
         Log "Opções ($Picture): $($_.Exception.Message)"
+        $names = [Msaa]::Names($process.MainWindowHandle)
+        Log "Nomes na janela (MSAA): $($names.Substring(0, [Math]::Min(800, $names.Length)))"
         Save-Screen "$Picture-tela"
     }
     Stop-MultiPrint
 }
 
-# The last start of MultiPrint.exe in $script:lastLog ran outside the package of the menu.
+# The last start of MultiPrint.exe in $script:lastLog: Explorer opened it, outside the package of the menu.
 function Test-OutsidePackage {
     $started = @($script:lastLog -split "`n" | Where-Object { $_ -match 'Iniciado com' })
     $script:lastStart = if ($started) { $started[-1].Trim() } else { '(nenhum início no log)' }
-    return $started.Count -gt 0 -and $started[-1] -notmatch 'no pacote' -and $script:lastLog -match 'reaberto fora dele'
+    return $started.Count -gt 0 -and $started[-1] -notmatch 'no pacote' -and $script:lastLog -match 'aberto pelo Explorador'
+}
+
+# Closes the windows of File Explorer: the next Select-InExplorer opens a new one.
+function Close-FolderWindows {
+    foreach ($w in @([Shot]::TopWindows('CabinetWClass'))) { [Shot]::Close($w) }
+    Wait-For { -not ([Shot]::TopWindows('CabinetWClass') | Select-Object -First 1) } 15 'janelas do Explorador fechadas' | Out-Null
+    Start-Sleep -Seconds 1
 }
 
 if ($windows11) {
@@ -449,16 +536,27 @@ if ($windows11) {
         $script:lastLog -match 'confiável para o computador') "pacote: $($p.PackageFullName); certificados no computador: $((Get-MachineCertificates).Count); itens clássicos escondidos: $(Get-HiddenVerbs) de 2"
     Save-Options 'opcoes-menu-ligado'
 
-    # 6b. Three files from the first menu; MultiPrint.exe opens again outside the package, which it would close with.
+    # 6b. Three files from the first menu, in the window of Explorer opened before the option was turned on. Explorer
+    #     opens MultiPrint.exe, outside the package (which would close it).
     $first = $results.Count
     $firstMenuCase = { Invoke-FirstMenu ($pdfs | ForEach-Object Name) 'Imprimir com MultiPrint' 'menu-do-windows-11-aberto' }
     Test-Case 'menu-do-windows-11' 3 $firstMenuCase
     if ($results[$first] -match ': FALHOU') {
-        # Explorer may read the packages only when it starts.
-        Log 'Reiniciando o Explorador para tentar de novo'
-        Restart-Explorer
-        Test-Case 'menu-do-windows-11-explorador-reiniciado' 3 $firstMenuCase
-        $results[$first] = $results[$first] -replace ': FALHOU', ': SÓ APÓS REINICIAR O EXPLORADOR'
+        # What Explorer needs to show the command: time, a window opened after the registration, or to start again.
+        $results[$first] = $results[$first] -replace ': FALHOU', ': AINDA NÃO'
+        $retries = @(
+            @{ Name = 'menu-do-windows-11-20-s-depois'; Before = { Start-Sleep -Seconds 20 } },
+            @{ Name = 'menu-do-windows-11-janela-nova'; Before = { Close-FolderWindows } },
+            @{ Name = 'menu-do-windows-11-explorador-reiniciado'; Before = { Restart-Explorer } }
+        )
+        foreach ($retry in $retries) {
+            Log "Tentando de novo: $($retry.Name)"
+            & $retry.Before
+            $index = $results.Count
+            Test-Case $retry.Name 3 $firstMenuCase
+            if ($results[$index] -notmatch ': FALHOU') { break }
+            if ($retry -ne $retries[-1]) { $results[$index] = $results[$index] -replace ': FALHOU', ': AINDA NÃO' }
+        }
     }
     Add-Line 'fora-do-pacote' (Test-OutsidePackage) $script:lastStart
 

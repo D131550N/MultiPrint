@@ -28,10 +28,6 @@ namespace MultiPrint
         [STAThread]
         private static int Main(string[] args)
         {
-            // Opened by the first menu of Windows 11, inside its package: opened again outside it (see Windows11Menu).
-            if (Windows11Menu.StartOutsidePackage())
-                return 0;
-
             var paths = new List<string>();
             var lists = new List<string>();
             bool embedding = false, register = false, unregister = false, allUsers = false;

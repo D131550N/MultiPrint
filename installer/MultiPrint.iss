@@ -7,8 +7,9 @@
 ; - Windows 7 SP1, 8.1, 10 e 11 (x86, x64 e ARM64): o mesmo MultiPrint.exe roda em todos (em 64 bits onde o Windows é de 64 bits).
 ;   O MultiPrint.Menu.exe (o mesmo programa, em 32 bits) só atende o menu do botão direito e passa os arquivos ao MultiPrint.exe.
 ; - Adiciona "Imprimir com MultiPrint" ao menu do botão direito dos PDFs, imagens e documentos (e, opcionalmente, das pastas e do "Enviar para").
-;   No Windows 11 o item aparece também no primeiro menu, antes de "Mostrar mais opções" (pasta menu-windows-11,
-;   registrada para cada usuário pelo próprio MultiPrint: veja src\MultiPrint\Shell\Windows11Menu.cs).
+;   No Windows 11 o item pode ir também para o primeiro menu, antes de "Mostrar mais opções" (pasta menu-windows-11):
+;   é uma opção do MultiPrint, que pede a permissão de administrador; o instalador não faz isso (veja
+;   src\MultiPrint\Shell\Windows11Menu.cs).
 
 #ifndef AppVersion
   #define AppVersion "1.2.0"
