@@ -7,8 +7,9 @@
     <LangVersion>12.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <!-- 32-bit like MultiPrint.exe, whose code it loads. -->
-    <PlatformTarget>x86</PlatformTarget>
+    <!-- Any CPU like MultiPrint.exe, whose code it loads: it prints the way MultiPrint does. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType>none</DebugType>
     <PdfiumDir Condition="'$(PdfiumDir)' == ''">$(MSBuildThisFileDirectory)..\..\lib\pdfium\</PdfiumDir>

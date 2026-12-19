@@ -294,17 +294,21 @@ namespace MultiPrint.Native
         public static extern int CoRevokeClassObject(uint dwRegister);
 
         public const uint CLSCTX_LOCAL_SERVER = 0x4;
+        public const uint REGCLS_SINGLEUSE = 0;
         public const uint REGCLS_MULTIPLEUSE = 1;
 
         [DllImport("ole32.dll")]
         public static extern void ReleaseStgMedium(ref System.Runtime.InteropServices.ComTypes.STGMEDIUM pmedium);
 
-        // ------------------------------------------------------------------ advapi32 (see Registry64)
+        // ------------------------------------------------------------------ advapi32 (see RegistryView)
         public static readonly IntPtr HKEY_CURRENT_USER = new IntPtr(unchecked((int)0x80000001));
         public static readonly IntPtr HKEY_LOCAL_MACHINE = new IntPtr(unchecked((int)0x80000002));
         public const int KEY_QUERY_VALUE = 0x0001;
+        public const int KEY_SET_VALUE = 0x0002;
+        public const int KEY_CREATE_SUB_KEY = 0x0004;
         public const int KEY_ENUMERATE_SUB_KEYS = 0x0008;
         public const int KEY_WOW64_64KEY = 0x0100;
+        public const int KEY_WOW64_32KEY = 0x0200;
         public const int REG_SZ = 1;
         public const int REG_EXPAND_SZ = 2;
         public const int REG_DWORD = 4;
@@ -321,6 +325,13 @@ namespace MultiPrint.Native
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         public static extern int RegDeleteKeyExW(IntPtr hKey, string lpSubKey, int samDesired, int reserved);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int RegCreateKeyExW(IntPtr hKey, string lpSubKey, int reserved, string lpClass, int dwOptions, int samDesired,
+            IntPtr lpSecurityAttributes, out IntPtr phkResult, out int lpdwDisposition);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int RegSetValueExW(IntPtr hKey, string lpValueName, int reserved, int dwType, byte[] lpData, int cbData);
 
         [DllImport("advapi32.dll")]
         public static extern int RegCloseKey(IntPtr hKey);

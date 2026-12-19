@@ -13,6 +13,8 @@ namespace MultiPrint
         private const string Usage =
             "Uso: MultiPrint.exe [arquivos ou pastas...]\n\n" +
             "Abre o MultiPrint com os PDFs informados na lista.\n\n" +
+            "  --lista arquivo.txt\n" +
+            "      Também abre os caminhos desse arquivo, um por linha.\n\n" +
             "Opções de instalação:\n" +
             "  --register [--all-users] [--no-folders] [--no-sendto]\n" +
             "      Adiciona \"Imprimir com MultiPrint\" ao menu do botão direito.\n" +
@@ -25,11 +27,13 @@ namespace MultiPrint
         private static int Main(string[] args)
         {
             var paths = new List<string>();
+            var lists = new List<string>();
             bool embedding = false, register = false, unregister = false, allUsers = false;
             bool silent = false, noSendTo = false, noFolders = false, help = false;
 
-            foreach (string raw in args)
+            for (int i = 0; i < args.Length; i++)
             {
+                string raw = args[i];
                 if (string.IsNullOrEmpty(raw))
                     continue;
                 string arg = raw.Trim().Trim('"');
@@ -40,6 +44,10 @@ namespace MultiPrint
                     case "-embedding":
                     case "/embedding":
                         embedding = true;
+                        continue;
+                    case ComServer.ListSwitch:
+                        if (i + 1 < args.Length)
+                            lists.Add(args[++i].Trim().Trim('"'));
                         continue;
                     case "--register":
                     case "/register":
@@ -80,6 +88,12 @@ namespace MultiPrint
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            // MultiPrint.Menu.exe: started by Windows for "Imprimir com MultiPrint" (-Embedding), or opened by hand.
+            if (embedding)
+                return ComServer.Run();
+            if (ComServer.IsServerFile(Application.ExecutablePath))
+                return ComServer.OpenMainProgram(args);
+
             if (help)
             {
                 MessageBox.Show(Usage, "MultiPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -93,13 +107,23 @@ namespace MultiPrint
             Application.ThreadException += (s, e) => ReportException(e.Exception, false);
             AppDomain.CurrentDomain.UnhandledException += (s, e) => ReportException(e.ExceptionObject as Exception, true);
 
-            Log.Info("Iniciado " + (embedding ? "pelo menu de contexto" : "normalmente") + " com " + paths.Count + " argumento(s); .NET " + Environment.Version +
+            Log.Info("Iniciado com " + paths.Count + " argumento(s)" + (lists.Count > 0 ? " e lista de arquivos" : string.Empty) + "; .NET " + Environment.Version +
                      (IntPtr.Size == 8 ? " 64 bits" : " 32 bits") + "; Windows " + Environment.OSVersion.Version);
+
+            // The files of the context menu (MultiPrint.Menu.exe writes them to a list: any number fits).
+            foreach (string list in lists)
+            {
+                string[] listed = ComServer.ReadList(list);
+                if (listed == null)
+                    continue;
+                Log.Info("Lista de arquivos: " + listed.Length + " caminho(s)");
+                paths.AddRange(listed);
+            }
 
             AppSettings settings = AppSettings.Load();
             using (var instance = new SingleInstance())
             {
-                if (!instance.IsPrimary && !embedding)
+                if (!instance.IsPrimary)
                 {
                     // Another window is open: hand the files over to it (also brings it to the front).
                     if (instance.TrySend(paths.ToArray(), 5000))
@@ -107,26 +131,14 @@ namespace MultiPrint
                     Log.Info("A outra janela do MultiPrint não respondeu; abrindo uma nova.");
                 }
 
-                // Explorer waits for the class object before it hands the files over: register it first,
-                // the files that arrive while the window is being built wait in ComServer.
-                ComServer.Register();
                 var form = new MainForm(settings, paths);
-                ComServer.SetReceiver(form.ReceiveShellPaths);
-
                 if (instance.IsPrimary)
                 {
                     instance.PathsReceived = form.ReceiveForwardedPaths;
                     instance.StartServer();
                 }
 
-                try
-                {
-                    Application.Run(form);
-                }
-                finally
-                {
-                    ComServer.Revoke();
-                }
+                Application.Run(form);
             }
 
             return 0;

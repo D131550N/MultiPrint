@@ -4,7 +4,8 @@
 ; Os arquivos vêm de src\MultiPrint\bin\Release (dotnet build -c Release) ou da pasta passada em /DSourceDir=...
 ;
 ; - Instala sem pedir senha de administrador (só para o usuário atual) ou, se escolhido, para todos os usuários.
-; - Windows 7 SP1, 8.1, 10 e 11 (x86, x64 e ARM64): o mesmo MultiPrint.exe (32 bits) roda em todos.
+; - Windows 7 SP1, 8.1, 10 e 11 (x86, x64 e ARM64): o mesmo MultiPrint.exe roda em todos (em 64 bits onde o Windows é de 64 bits).
+;   O MultiPrint.Menu.exe (o mesmo programa, em 32 bits) só atende o menu do botão direito e passa os arquivos ao MultiPrint.exe.
 ; - Adiciona "Imprimir com MultiPrint" ao menu do botão direito dos PDFs, imagens e documentos (e, opcionalmente, das pastas e do "Enviar para").
 
 #ifndef AppVersion
@@ -53,6 +54,8 @@ Name: "desktopicon"; Description: "Criar um atalho na Área de Trabalho"; GroupD
 [Files]
 Source: "{#SourceDir}\MultiPrint.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\MultiPrint.exe.config"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\MultiPrint.Menu.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\MultiPrint.Menu.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\x86\pdfium.dll"; DestDir: "{app}\x86"; Flags: ignoreversion
 Source: "{#SourceDir}\x64\pdfium.dll"; DestDir: "{app}\x64"; Flags: ignoreversion
 Source: "{#SourceDir}\arm64\pdfium.dll"; DestDir: "{app}\arm64"; Flags: ignoreversion

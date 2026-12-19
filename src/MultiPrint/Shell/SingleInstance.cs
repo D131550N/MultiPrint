@@ -27,22 +27,7 @@ namespace MultiPrint.Shell
 
         public SingleInstance()
         {
-            string identity = "user";
-            try
-            {
-                WindowsIdentity current = WindowsIdentity.GetCurrent();
-                if (current != null && current.User != null)
-                    identity = current.User.Value;
-            }
-            catch (Exception)
-            {
-                identity = Environment.UserName ?? "user";
-            }
-
-            int session = 0;
-            try { session = Process.GetCurrentProcess().SessionId; } catch (Exception) { }
-
-            string id = "MultiPrint-" + identity + "-" + session;
+            string id = Id;
             _pipeName = id;
             try
             {
@@ -62,6 +47,60 @@ namespace MultiPrint.Shell
         }
 
         public bool IsPrimary { get { return _isPrimary; } }
+
+        /// <summary>"MultiPrint-(user SID)-(session)": names the mutex and the pipe of the window of this user and session.</summary>
+        private static string Id
+        {
+            get
+            {
+                string identity = "user";
+                try
+                {
+                    WindowsIdentity current = WindowsIdentity.GetCurrent();
+                    if (current != null && current.User != null)
+                        identity = current.User.Value;
+                }
+                catch (Exception)
+                {
+                    identity = Environment.UserName ?? "user";
+                }
+
+                int session = 0;
+                try { session = Process.GetCurrentProcess().SessionId; } catch (Exception) { }
+                return "MultiPrint-" + identity + "-" + session;
+            }
+        }
+
+        /// <summary>True when a MultiPrint window of this user is open in this session (its mutex exists).</summary>
+        public static bool IsRunning()
+        {
+            try
+            {
+                using (Mutex.OpenExisting(@"Local\" + Id))
+                    return true;
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return true; // it exists, in a MultiPrint started "as administrator"
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Sends paths to the open window without becoming an instance (for MultiPrint.Menu.exe). False when nobody
+        /// answered.
+        /// </summary>
+        public static bool SendToRunning(string[] paths, int timeoutMs)
+        {
+            return Send(Id, paths, timeoutMs);
+        }
 
         /// <summary>Called on a background thread whenever another instance sends paths. Return true to acknowledge.</summary>
         public Func<string[], bool> PathsReceived;
@@ -128,9 +167,14 @@ namespace MultiPrint.Shell
         /// <summary>Sends paths to the running instance. False when nobody answered (then this process should open its own window).</summary>
         public bool TrySend(string[] paths, int timeoutMs)
         {
+            return Send(_pipeName, paths, timeoutMs);
+        }
+
+        private static bool Send(string pipeName, string[] paths, int timeoutMs)
+        {
             try
             {
-                using (var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut))
+                using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
                 {
                     client.Connect(timeoutMs);
                     var writer = new StreamWriter(client, new UTF8Encoding(false));

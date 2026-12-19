@@ -28,7 +28,7 @@ $stage = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'multiprint-' + [Guid]::Ne
 $app = [IO.Path]::Combine($stage, 'MultiPrint')
 try {
     New-Item -ItemType Directory -Force -Path $app | Out-Null
-    foreach ($file in 'MultiPrint.exe', 'MultiPrint.exe.config', 'THIRD-PARTY-NOTICES.txt') {
+    foreach ($file in 'MultiPrint.exe', 'MultiPrint.exe.config', 'MultiPrint.Menu.exe', 'MultiPrint.Menu.exe.config', 'THIRD-PARTY-NOTICES.txt') {
         Copy-Item ([IO.Path]::Combine($Out, $file)) $app
     }
     Copy-Item ([IO.Path]::Combine($Root, 'docs', 'LEIA-ME.txt')) $app

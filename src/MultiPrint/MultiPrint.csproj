@@ -16,13 +16,12 @@
     <AssemblyName>MultiPrint</AssemblyName>
     <RootNamespace>MultiPrint</RootNamespace>
     <!--
-      x86: a 32-bit process on every Windows (64-bit and ARM64 run it as well). The Explorer context menu needs it.
-      Up to 1.1.0 MultiPrint was AnyCPU, a 32-bit file that runs as a 64-bit process: Windows started the COM
-      server (MultiPrint.exe -Embedding) but never accepted its class ("did not register with DCOM within the
-      required timeout", System event 10010), Explorer gave up after two minutes and MultiPrint opened with an
-      empty list. Built for x86 it is accepted at once (.github/workflows/menu-de-contexto.yml, on Windows).
+      Any CPU: a 64-bit process on 64-bit Windows, which prints through the printer driver itself (a 32-bit
+      program goes through splwow64.exe, where "Microsoft Print to PDF" left empty files). The Explorer context
+      menu is served by MultiPrint.Menu.exe, the same file marked 32-bit (target WriteMenuServer below).
     -->
-    <PlatformTarget>x86</PlatformTarget>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
     <ApplicationIcon>Resources\MultiPrint.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -73,29 +72,62 @@
   </ItemGroup>
 
   <!--
-    IMAGE_FILE_LARGE_ADDRESS_AWARE: as a 32-bit process MultiPrint gets 4 GB of address space on 64-bit Windows
-    instead of 2 (big pictures are decoded whole). The compiler does not set it for x86.
+    MultiPrint.Menu.exe: this MultiPrint.exe with the COR header flag that "corflags /32BITREQ+" sets, so it runs as
+    a 32-bit process everywhere. Windows starts it for "Imprimir com MultiPrint" (-Embedding): it receives Explorer's
+    files and hands them over to MultiPrint.exe. Windows does not accept the menu's COM server from a 64-bit process
+    (see Shell\ComServer.cs).
   -->
-  <UsingTask TaskName="SetLargeAddressAware" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+  <UsingTask TaskName="WriteMenuServer" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
-      <File ParameterType="System.String" Required="true" />
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
     </ParameterGroup>
     <Task>
       <Code Type="Fragment" Language="cs"><![CDATA[
-        byte[] image = System.IO.File.ReadAllBytes(File);
-        int characteristics = System.BitConverter.ToInt32(image, 0x3C) + 4 + 18; // COFF header: Characteristics
-        if ((image[characteristics] & 0x20) == 0)
+        byte[] image = System.IO.File.ReadAllBytes(Source);
+        int pe = System.BitConverter.ToInt32(image, 0x3C);
+        int sections = System.BitConverter.ToUInt16(image, pe + 6);
+        int optionalSize = System.BitConverter.ToUInt16(image, pe + 20);
+        int optional = pe + 24;
+        if (System.BitConverter.ToUInt16(image, pe + 4) != 0x14C || System.BitConverter.ToUInt16(image, optional) != 0x10B)
         {
-            image[characteristics] |= 0x20;
-            System.IO.File.WriteAllBytes(File, image);
-            Log.LogMessage(MessageImportance.Normal, "Large address aware: " + File);
+            Log.LogError("MultiPrint.exe deveria ser Any CPU (PE32, i386): " + Source);
+            return false;
         }
+
+        // CLI header: data directory 14; its Flags are 16 bytes in.
+        int cliRva = System.BitConverter.ToInt32(image, optional + 96 + 14 * 8);
+        int cli = -1;
+        for (int i = 0; i < sections; i++)
+        {
+            int section = optional + optionalSize + i * 40;
+            int address = System.BitConverter.ToInt32(image, section + 12);
+            int rawSize = System.BitConverter.ToInt32(image, section + 16);
+            if (cliRva >= address && cliRva < address + rawSize)
+                cli = cliRva - address + System.BitConverter.ToInt32(image, section + 20);
+        }
+
+        int flags = cli > 0 ? System.BitConverter.ToInt32(image, cli + 16) : 0;
+        if ((flags & 0x1) == 0)
+        {
+            Log.LogError("Cabeçalho .NET (IL only) não encontrado em " + Source);
+            return false;
+        }
+
+        flags = (flags | 0x2) & ~0x20000; // COMIMAGE_FLAGS_32BITREQUIRED, without 32BITPREFERRED
+        System.BitConverter.GetBytes(flags).CopyTo(image, cli + 16);
+        System.IO.File.WriteAllBytes(Destination, image);
+        Log.LogMessage(MessageImportance.Normal, "Servidor do menu (32 bits): " + Destination);
       ]]></Code>
     </Task>
   </UsingTask>
 
-  <Target Name="MarkLargeAddressAware" AfterTargets="CoreCompile" Condition="'$(PlatformTarget)' == 'x86'">
-    <SetLargeAddressAware File="@(IntermediateAssembly->'%(FullPath)')" />
+  <Target Name="WriteMenuServer" AfterTargets="CopyFilesToOutputDirectory">
+    <WriteMenuServer Source="$(TargetPath)" Destination="$(TargetDir)MultiPrint.Menu.exe" />
+    <Copy SourceFiles="$(TargetPath).config" DestinationFiles="$(TargetDir)MultiPrint.Menu.exe.config" Condition="Exists('$(TargetPath).config')" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)MultiPrint.Menu.exe;$(TargetDir)MultiPrint.Menu.exe.config" />
+    </ItemGroup>
   </Target>
 
   <Target Name="WarnMissingPdfium" BeforeTargets="Build" Condition="!Exists('$(PdfiumDir)x64\pdfium.dll')">

@@ -770,26 +770,17 @@ namespace MultiPrint.UI
 
         // ================================================================== files coming from outside
 
-        /// <summary>Files from the Explorer context menu (COM drop target). May be called before the window exists.</summary>
-        public void ReceiveShellPaths(string[] paths)
-        {
-            Log.Info("Menu de contexto: " + paths.Length + " caminho(s) entregue(s) à janela" + (IsHandleCreated ? string.Empty : " (antes de ela existir)"));
-            if (!IsHandleCreated)
-            {
-                _pendingPaths.Add(paths);
-                return;
-            }
-
-            BeginInvoke((MethodInvoker)delegate { AddPaths(paths, true); });
-        }
-
-        /// <summary>Files from another MultiPrint.exe (Send to, command line). Called on the IPC thread.</summary>
+        /// <summary>
+        /// Files from another MultiPrint process: the context menu (MultiPrint.Menu.exe), "Send to", the command line.
+        /// Called on the IPC thread.
+        /// </summary>
         public bool ReceiveForwardedPaths(string[] paths)
         {
             try
             {
                 if (!IsHandleCreated || _closing)
                     return false;
+                Log.Info("Recebido(s) " + paths.Length + " caminho(s) de outro processo do MultiPrint");
                 BeginInvoke((MethodInvoker)delegate
                 {
                     if (paths.Length > 0)

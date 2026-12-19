@@ -85,8 +85,8 @@ Versão portátil (MultiPrint-...-portatil.zip):
   - Extraia a pasta para onde quiser (por exemplo, Documentos) e abra o MultiPrint.exe.
   - Na primeira vez ele mesmo coloca os itens no menu do botão direito (só para o
     seu usuário). Para tirar: "Opções" e desmarque os itens.
-  - Mantenha juntos o MultiPrint.exe, o MultiPrint.exe.config e as pastas x86, x64
-    e arm64.
+  - Mantenha juntos o MultiPrint.exe, o MultiPrint.Menu.exe (que atende o menu do
+    botão direito), os dois arquivos .config e as pastas x86, x64 e arm64.
 
 Requisitos: nada para instalar. O Windows 7 usa o .NET Framework 3.5 que já vem
 com ele; o Windows 8.1, 10 e 11 usam o .NET Framework 4 que já vem com eles.

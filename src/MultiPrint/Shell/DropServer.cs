@@ -10,7 +10,7 @@ namespace MultiPrint.Shell
     /// Both objects are <see cref="NativeComObject"/>s. They serve the apartment of the thread that calls
     /// <see cref="Register"/>: on the UI thread, Explorer's calls arrive through its message loop, one at a time,
     /// and so do the paths handed to the receiver.
-    /// Windows only accepts this server since MultiPrint.exe is built for x86: see MultiPrint.csproj.
+    /// Windows only accepts this server from a 32-bit process: it runs in MultiPrint.Menu.exe (see <see cref="ComServer"/>).
     /// </summary>
     internal sealed class DropServer
     {
@@ -58,7 +58,10 @@ namespace MultiPrint.Shell
                 new CreateInstanceMethod(CreateInstance), new LockServerMethod(LockServer));
         }
 
-        /// <summary>Offers the class to COM (CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE). Returns the HRESULT.</summary>
+        /// <summary>
+        /// Offers the class to COM (CLSCTX_LOCAL_SERVER, REGCLS_SINGLEUSE: once Explorer has it, the next click starts a
+        /// new server). Returns the HRESULT.
+        /// </summary>
         public int Register()
         {
             if (_cookie != 0)
@@ -66,7 +69,7 @@ namespace MultiPrint.Shell
             Guid clsid = _clsid;
             uint cookie;
             int hr = NativeMethods.CoRegisterClassObject(ref clsid, _factory.Pointer, NativeMethods.CLSCTX_LOCAL_SERVER,
-                NativeMethods.REGCLS_MULTIPLEUSE, out cookie);
+                NativeMethods.REGCLS_SINGLEUSE, out cookie);
             if (hr >= 0)
                 _cookie = cookie;
             return hr;

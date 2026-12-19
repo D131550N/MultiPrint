@@ -74,15 +74,16 @@ namespace MultiPrint.Core
         private const string CurrentVersionPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
         /// <summary>
-        /// A value of HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion, from the 64-bit view on 64-bit Windows:
-        /// MultiPrint is a 32-bit process, and the copy in WOW6432Node need not be complete.
+        /// A value of HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion, from the 64-bit view on 64-bit Windows: when
+        /// MultiPrint runs as a 32-bit process (MultiPrint.Menu.exe, or Windows 10 on ARM) it would read the copy in
+        /// WOW6432Node, which need not be complete.
         /// </summary>
         private static object CurrentVersion(string name)
         {
             try
             {
-                if (Registry64.IsSeparateView)
-                    return Registry64.GetValue(NativeMethods.HKEY_LOCAL_MACHINE, CurrentVersionPath, name);
+                if (IntPtr.Size == 4 && RegistryView.Separate)
+                    return RegistryView.Bits64.GetValue(NativeMethods.HKEY_LOCAL_MACHINE, CurrentVersionPath, name);
                 using (RegistryKey key = Registry.LocalMachine.OpenSubKey(CurrentVersionPath))
                     return key != null ? key.GetValue(name) : null;
             }

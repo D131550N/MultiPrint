@@ -662,10 +662,10 @@ namespace MultiPrint.Printing
 
             var folders = new List<string>();
 
-            // A 64-bit LibreOffice registers in the 64-bit view, which this 32-bit process does not see by itself.
+            // A 64-bit LibreOffice registers in the 64-bit view, which a 32-bit process does not see by itself.
             try
             {
-                string native = Registry64.GetString(NativeMethods.HKEY_LOCAL_MACHINE, @"SOFTWARE\LibreOffice\UNO\InstallPath", null);
+                string native = RegistryView.Bits64.GetString(NativeMethods.HKEY_LOCAL_MACHINE, @"SOFTWARE\LibreOffice\UNO\InstallPath", null);
                 if (!string.IsNullOrEmpty(native))
                     folders.Add(native);
             }

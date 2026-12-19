@@ -6,6 +6,7 @@ using System.IO;
 using MultiPrint.Core;
 using MultiPrint.Pdf;
 using MultiPrint.Printing;
+using MultiPrint.Shell;
 
 namespace MultiPrint.SmokeTest
 {
@@ -64,6 +65,7 @@ namespace MultiPrint.SmokeTest
                 string formats = TestFormats(outDir);
                 TestLayout();
                 TestPix(outDir);
+                TestMenuServer(outDir);
                 if (noPrinter)
                 {
                     Console.WriteLine("Impressão: PULADA (--no-printer)");
@@ -398,6 +400,29 @@ namespace MultiPrint.SmokeTest
         }
 
         // ------------------------------------------------------------------ layout
+
+        // ------------------------------------------------------------------ context menu (MultiPrint.Menu.exe)
+
+        private static void TestMenuServer(string outDir)
+        {
+            Console.WriteLine("Menu de contexto (MultiPrint.Menu.exe)");
+            var paths = new[] { @"C:\Pasta com espaço\Relatório de inspeção.pdf", @"\\servidor\compartilhado\arquivo.pdf", @"D:\foto.png" };
+            string list = ComServer.WriteList(paths);
+            string[] back = ComServer.ReadList(list);
+            Check(back != null && string.Join("|", back) == string.Join("|", paths),
+                "lista do menu lida como foi escrita (" + (back != null ? back.Length : 0) + " caminhos)");
+            Check(!File.Exists(list), "lista do menu apagada depois de lida");
+
+            string mine = Path.Combine(outDir, "lista-escrita-a-mao.txt");
+            File.WriteAllLines(mine, new[] { "  " + paths[0] + "  ", string.Empty, paths[2] });
+            back = ComServer.ReadList(mine);
+            Check(back != null && back.Length == 2 && back[0] == paths[0] && File.Exists(mine), "lista escrita à mão: sem linhas vazias, arquivo mantido");
+
+            Check(ComServer.Quote(@"C:\pasta com espaço\") == "\"C:\\pasta com espaço\\\\\"", "argumento terminado em barra");
+            Check(ComServer.ServerPathFor(@"C:\Programas\MultiPrint\MultiPrint.exe") == @"C:\Programas\MultiPrint\MultiPrint.Menu.exe" &&
+                  ComServer.MainPathFor(@"C:\Programas\MultiPrint\MultiPrint.Menu.exe") == @"C:\Programas\MultiPrint\MultiPrint.exe",
+                "MultiPrint.Menu.exe e MultiPrint.exe na mesma pasta");
+        }
 
         private static void TestLayout()
         {

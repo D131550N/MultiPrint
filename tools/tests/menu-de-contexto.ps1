@@ -58,6 +58,11 @@ function Stop-MultiPrint {
         if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [Shot]::Close($p.MainWindowHandle) }
         if (-not $p.WaitForExit(10000)) { $p.Kill(); $p.WaitForExit(5000) | Out-Null }
     }
+    # MultiPrint.Menu.exe leaves by itself once it has handed the files over.
+    foreach ($p in @(Get-Process MultiPrint.Menu -ErrorAction SilentlyContinue)) {
+        Log "MultiPrint.Menu.exe ainda aberto (processo $($p.Id)): encerrado"
+        $p.Kill(); $p.WaitForExit(5000) | Out-Null
+    }
 }
 
 function Start-Window {
@@ -107,7 +112,8 @@ function Test-Case([string]$Name, [int]$Expected, [scriptblock]$Invoke, [switch]
         Save-Screen "$Name-tela"
     }
     $all = @(Get-Process MultiPrint -ErrorAction SilentlyContinue | ForEach-Object Id)
-    Log "Processos do MultiPrint agora: $($all -join ', ')"
+    $menus = @(Get-Process MultiPrint.Menu -ErrorAction SilentlyContinue | ForEach-Object Id)
+    Log "Processos do MultiPrint agora: $($all -join ', '); do MultiPrint.Menu: $($menus -join ', ')"
     Log "Log do MultiPrint:`n$(New-LogLines $offset)"
     $line = "{0}: {1} ({2})" -f $Name, $(if ($ok) { 'OK' } else { 'FALHOU' }), $detail
     Log $line
@@ -150,6 +156,17 @@ foreach ($key in @('HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\Mult
     $text = (cmd.exe /c "reg query `"$key`" /s 2>&1" | Out-String).Trim()
     Log "reg query $key`n$text"
 }
+# The COM server is MultiPrint.Menu.exe (32-bit), in the 32-bit registry view.
+$menuExe = Join-Path (Split-Path $App) 'MultiPrint.Menu.exe'
+$server = $null
+try {
+    $classes = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry32)
+    $key = $classes.OpenSubKey("Software\Classes\CLSID\$clsid\LocalServer32")
+    if ($key) { $server = $key.GetValue('') }
+} catch { }
+$line = 'servidor-do-menu-32-bits: ' + $(if ($server -and $server.Trim('"') -ieq $menuExe) { "OK ($server)" } else { "FALHOU ($server)" })
+Log $line
+$results.Add($line)
 if ($oldHives) {
     # Gone, or (where both views share the key) replaced by the new registration.
     $left = @($oldHives | Where-Object { (Get-ItemProperty -LiteralPath "${_}:\Software\Classes\CLSID\$clsid" -ErrorAction SilentlyContinue).'MultiPrint.Teste' })
@@ -242,6 +259,14 @@ Stop-MultiPrint
 Test-Case 'verbo-tres-arquivos' 3 {
     # SHCONTF_NONFOLDERS (0x40), only the three PDFs.
     Invoke-Shell ("`$i = `$f.Items(); `$i.Filter(0x40, '" + (($pdfs | ForEach-Object Name) -join ';') + "'); `$i.InvokeVerbEx('MultiPrint'); Start-Sleep -Seconds 100")
+}
+
+# ---------------------------------------------------------------- 5. many files at once: no command line would hold them
+$many = Join-Path (Split-Path $Files) 'Muitos'
+New-Item -ItemType Directory -Force -Path $many | Out-Null
+foreach ($n in 1..250) { Copy-Item -LiteralPath $pdfs[0].FullName (Join-Path $many ('arquivo com nome comprido para encher a linha de comando {0:000}.pdf' -f $n)) }
+Test-Case 'verbo-250-arquivos' 250 {
+    Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-Command', ("`$s = New-Object -ComObject Shell.Application; `$i = `$s.Namespace('$many').Items(); `$i.Filter(0x40, '*.pdf'); `$i.InvokeVerbEx('MultiPrint'); Start-Sleep -Seconds 100") | Out-Null
 }
 
 Log ("Resultado:`n" + ($results -join "`n"))

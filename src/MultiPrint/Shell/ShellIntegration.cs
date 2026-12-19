@@ -12,8 +12,8 @@ namespace MultiPrint.Shell
     /// Explorer integration:
     ///  - "Imprimir com MultiPrint" on every file type MultiPrint prints (PDFs, pictures, Office documents, text; with
     ///    any default app) and "Imprimir arquivos com MultiPrint" on folders,
-    ///    implemented with the DropTarget verb method + a COM local server (see <see cref="ComServer"/>), so the whole
-    ///    selection arrives at once, with no 15-item limit and no command-line length limit;
+    ///    implemented with the DropTarget verb method + a COM local server, MultiPrint.Menu.exe (see <see cref="ComServer"/>),
+    ///    so the whole selection arrives at once, with no 15-item limit and no command-line length limit;
     ///  - an optional "Send to" shortcut.
     /// Per-user registration (HKCU) needs no administrator rights; --all-users writes to HKLM.
     /// </summary>
@@ -47,6 +47,22 @@ namespace MultiPrint.Shell
             get { return Path.GetFullPath(System.Windows.Forms.Application.ExecutablePath); }
         }
 
+        /// <summary>
+        /// The COM server to register: MultiPrint.Menu.exe next to MultiPrint.exe. Without it (only MultiPrint.exe was
+        /// copied) MultiPrint.exe itself, which serves the menu only where it runs as a 32-bit process.
+        /// </summary>
+        public static string ServerPath
+        {
+            get
+            {
+                string server = ComServer.ServerPathFor(ExecutablePath);
+                if (File.Exists(server))
+                    return server;
+                Log.Info(ComServer.FileName + " não está ao lado do MultiPrint.exe; o menu do botão direito pode não funcionar");
+                return ExecutablePath;
+            }
+        }
+
         private static RegistryKey OpenClassesRoot(bool allUsers, bool writable)
         {
             RegistryKey hive = allUsers ? Registry.LocalMachine : Registry.CurrentUser;
@@ -55,16 +71,13 @@ namespace MultiPrint.Shell
 
         // ------------------------------------------------------------------ queries (merged HKCR view)
 
-        /// <summary>Path of the exe registered as COM server, or null.</summary>
+        /// <summary>Path of the exe registered as COM server (the user's registration, else the computer's), or null.</summary>
         public static string GetRegisteredServerPath()
         {
             try
             {
-                using (RegistryKey key = Registry.ClassesRoot.OpenSubKey(@"CLSID\" + ClsidString + @"\LocalServer32"))
-                {
-                    string value = key != null ? key.GetValue(null) as string : null;
-                    return ParseExecutable(value);
-                }
+                return ParseExecutable(RegistryView.Bits32.GetString(NativeMethods.HKEY_CURRENT_USER, ComServerKeyPath + @"\LocalServer32", null)) ??
+                       GetMachineServerPath();
             }
             catch (Exception)
             {
@@ -188,11 +201,12 @@ namespace MultiPrint.Shell
         public static void Apply(bool pdf, bool folder, bool sendTo, bool allUsers)
         {
             string exe = ExecutablePath;
+            string server = ServerPath;
             DeleteOldComServers(allUsers || IsElevated, exe);
             using (RegistryKey classes = OpenClassesRoot(allUsers, true))
             {
                 if (pdf || folder)
-                    WriteComServer(classes, exe);
+                    WriteComServer(classes, allUsers, server);
 
                 foreach (string path in FileVerbPaths)
                 {
@@ -213,12 +227,12 @@ namespace MultiPrint.Shell
                 }
 
                 if (!pdf && !folder)
-                    DeleteComServer(classes);
+                    DeleteComServer(classes, allUsers);
             }
 
             if (!allUsers)
             {
-                UpdateMachineComServer(exe, pdf || folder);
+                UpdateMachineComServer(server, exe, pdf || folder);
                 if (sendTo)
                     CreateSendTo(exe);
                 else
@@ -226,7 +240,8 @@ namespace MultiPrint.Shell
             }
 
             NotifyShell();
-            Log.Info("Integração " + (allUsers ? "(todos os usuários)" : "(usuário)") + ": pdf=" + pdf + " pasta=" + folder + " enviar-para=" + sendTo + " exe=" + exe);
+            Log.Info("Integração " + (allUsers ? "(todos os usuários)" : "(usuário)") + ": pdf=" + pdf + " pasta=" + folder + " enviar-para=" + sendTo +
+                     " exe=" + exe + " servidor=" + server);
         }
 
         public static void RemoveAll(bool allUsers)
@@ -237,7 +252,7 @@ namespace MultiPrint.Shell
                 foreach (string path in FileVerbPaths)
                     DeleteTree(classes, path);
                 DeleteTree(classes, FolderVerbPath);
-                DeleteComServer(classes);
+                DeleteComServer(classes, allUsers);
             }
 
             if (allUsers)
@@ -246,7 +261,7 @@ namespace MultiPrint.Shell
             }
             else
             {
-                UpdateMachineComServer(ExecutablePath, false);
+                UpdateMachineComServer(ComServer.ServerPathFor(ExecutablePath), ExecutablePath, false);
                 DeleteSendTo();
             }
 
@@ -264,12 +279,12 @@ namespace MultiPrint.Shell
             string exe = ExecutablePath;
             string server = GetRegisteredServerPath();
             bool serverMissing = server == null || !File.Exists(server);
-            bool serverIsUs = SamePath(server, exe);
+            bool serverIsUs = SamePath(server, ComServer.ServerPathFor(exe)) || SamePath(server, exe);
 
             // With UAC turned off, Explorer only finds the COM server registered per machine.
             string machineServer = IsElevated ? GetMachineServerPath() : null;
             bool repair = serverMissing || (IsElevated && (machineServer == null || !File.Exists(machineServer))) ||
-                          HasOldComServer(IsElevated, exe);
+                          HasOldComServer(IsElevated, exe) || (SamePath(server, exe) && File.Exists(ComServer.ServerPathFor(exe)));
 
             // After an update, the new file types and the new name of the folder item are added too.
             bool filesMissing = pdf && (!IsFileVerbRegisteredForAll() || !VerbTextIs(PdfVerbPath, PdfVerbText));
@@ -310,31 +325,32 @@ namespace MultiPrint.Shell
         /// </summary>
         private static bool IsOldComServer(IntPtr hive)
         {
-            return Registry64.KeyExists(hive, ComServerKeyPath) && Registry64.GetString(hive, ComServerKeyPath, BitsValue) != BitsOfThisServer;
+            return RegistryView.Bits64.KeyExists(hive, ComServerKeyPath) &&
+                   RegistryView.Bits64.GetString(hive, ComServerKeyPath, BitsValue) != BitsOfThisServer;
         }
 
         /// <summary>
-        /// MultiPrint up to 1.1.0 ran as a 64-bit process and registered its COM server in the 64-bit registry view,
-        /// and Windows never accepted that server (see MultiPrint.csproj). MultiPrint now runs as a 32-bit process,
-        /// whose registration lands in the 32-bit view (WOW6432Node), and the old one goes, so that Explorer only
-        /// finds the new one: the user's always, the computer's (<paramref name="machine"/>) when it belongs to this
-        /// exe or to one that no longer exists.
+        /// MultiPrint up to 1.1.0 registered MultiPrint.exe, a 64-bit process, as its COM server in the 64-bit registry
+        /// view, and Windows never accepted that server (see <see cref="ComServer"/>). The server is now
+        /// MultiPrint.Menu.exe, a 32-bit process registered in the 32-bit view (WOW6432Node), and the old registration
+        /// goes, so that Explorer only finds the new one: the user's always, the computer's (<paramref name="machine"/>)
+        /// when it belongs to this exe or to one that no longer exists.
         /// </summary>
         private static void DeleteOldComServers(bool machine, string exe)
         {
-            if (!Registry64.IsSeparateView)
+            if (!RegistryView.Separate)
                 return;
             try
             {
                 if (IsOldComServer(NativeMethods.HKEY_CURRENT_USER))
                 {
-                    Registry64.DeleteTree(NativeMethods.HKEY_CURRENT_USER, ComServerKeyPath);
+                    RegistryView.Bits64.DeleteTree(NativeMethods.HKEY_CURRENT_USER, ComServerKeyPath);
                     Log.Info("Removido o registro de 64 bits do servidor COM (MultiPrint 1.1.0 ou anterior), do usuário");
                 }
 
                 if (machine && OldMachineComServerIsRemovable(exe))
                 {
-                    Registry64.DeleteTree(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath);
+                    RegistryView.Bits64.DeleteTree(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath);
                     Log.Info("Removido o registro de 64 bits do servidor COM (MultiPrint 1.1.0 ou anterior), do computador");
                 }
             }
@@ -346,7 +362,7 @@ namespace MultiPrint.Shell
 
         private static bool HasOldComServer(bool machine, string exe)
         {
-            if (!Registry64.IsSeparateView)
+            if (!RegistryView.Separate)
                 return false;
             try
             {
@@ -362,7 +378,7 @@ namespace MultiPrint.Shell
         {
             if (!IsOldComServer(NativeMethods.HKEY_LOCAL_MACHINE))
                 return false;
-            string server = ParseExecutable(Registry64.GetString(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath + @"\LocalServer32", null));
+            string server = ParseExecutable(RegistryView.Bits64.GetString(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath + @"\LocalServer32", null));
             return server == null || !File.Exists(server) || SamePath(server, exe);
         }
 
@@ -392,8 +408,7 @@ namespace MultiPrint.Shell
         {
             try
             {
-                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\Classes\CLSID\" + ClsidString + @"\LocalServer32"))
-                    return ParseExecutable(key != null ? key.GetValue(null) as string : null);
+                return ParseExecutable(RegistryView.Bits32.GetString(NativeMethods.HKEY_LOCAL_MACHINE, ComServerKeyPath + @"\LocalServer32", null));
             }
             catch (Exception)
             {
@@ -405,23 +420,23 @@ namespace MultiPrint.Shell
         /// Per-user registration made with a full administrator token: also registers (or removes) the COM server
         /// per machine, without touching a registration that belongs to another existing MultiPrint installation.
         /// </summary>
-        private static void UpdateMachineComServer(string exe, bool register)
+        private static void UpdateMachineComServer(string server, string exe, bool register)
         {
             if (!IsElevated)
                 return;
             try
             {
                 string current = GetMachineServerPath();
-                bool ours = SamePath(current, exe);
+                bool ours = SamePath(current, server) || SamePath(current, exe);
                 bool free = current == null || !File.Exists(current);
                 if (register ? !(ours || free) : !ours)
                     return;
                 using (RegistryKey classes = OpenClassesRoot(true, true))
                 {
                     if (register)
-                        WriteComServer(classes, exe);
+                        WriteComServer(classes, true, server);
                     else
-                        DeleteComServer(classes);
+                        DeleteComServer(classes, true);
                 }
             }
             catch (Exception ex)
@@ -442,23 +457,26 @@ namespace MultiPrint.Shell
             }
         }
 
-        private static void WriteComServer(RegistryKey classes, string exe)
+        /// <summary>
+        /// The class goes to the 32-bit registry view (WOW6432Node on 64-bit Windows), the one Windows reads for a
+        /// 32-bit server; AppID is shared by both views. <paramref name="classes"/> is Software\Classes of the hive.
+        /// </summary>
+        private static void WriteComServer(RegistryKey classes, bool machine, string server)
         {
-            using (RegistryKey clsid = classes.CreateSubKey(@"CLSID\" + ClsidString))
-            {
-                clsid.SetValue(null, "MultiPrint");
-                clsid.SetValue("AppID", ClsidString);
-                clsid.SetValue(BitsValue, BitsOfThisServer); // tells this registration from the 64-bit one of 1.1.0
-                using (RegistryKey server = clsid.CreateSubKey("LocalServer32"))
-                    server.SetValue(null, "\"" + exe + "\"");
-            }
+            IntPtr hive = machine ? NativeMethods.HKEY_LOCAL_MACHINE : NativeMethods.HKEY_CURRENT_USER;
+            RegistryView.Bits32.SetString(hive, ComServerKeyPath, null, "MultiPrint");
+            RegistryView.Bits32.SetString(hive, ComServerKeyPath, "AppID", ClsidString);
+            RegistryView.Bits32.SetString(hive, ComServerKeyPath, BitsValue, BitsOfThisServer); // tells it from the 64-bit one of 1.1.0
+            RegistryView.Bits32.SetString(hive, ComServerKeyPath + @"\LocalServer32", null, "\"" + server + "\"");
 
             using (RegistryKey appId = classes.CreateSubKey(@"AppID\" + ClsidString))
                 appId.SetValue(null, "MultiPrint");
         }
 
-        private static void DeleteComServer(RegistryKey classes)
+        /// <summary>The class in both registry views (MultiPrint 1.1.0 wrote it to the 64-bit one), and its AppID.</summary>
+        private static void DeleteComServer(RegistryKey classes, bool machine)
         {
+            RegistryView.Bits32.DeleteTree(machine ? NativeMethods.HKEY_LOCAL_MACHINE : NativeMethods.HKEY_CURRENT_USER, ComServerKeyPath);
             DeleteTree(classes, @"CLSID\" + ClsidString);
             DeleteTree(classes, @"AppID\" + ClsidString);
         }
