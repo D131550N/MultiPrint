@@ -458,6 +458,50 @@ function Invoke-FirstMenu([string[]]$Names, [string]$Text, [string]$Picture) {
     [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
 }
 
+# Right click on $Name on the desktop, then a click on $Text in the menu that opens. There Explorer waits for the
+# command on the thread of the desktop, the same one the command asks to open MultiPrint.
+function Invoke-FirstMenuOnDesktop([string]$Name, [string]$Text, [string]$Picture) {
+    $script:shell.MinimizeAll()
+    Start-Sleep -Seconds 2
+    $byBaseName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), ([IO.Path]::GetFileNameWithoutExtension($Name))
+    $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Name
+    $icon = Wait-For {
+        foreach ($class in 'Progman', 'WorkerW') {
+            foreach ($w in @([Shot]::TopWindows($class))) {
+                $desk = [Windows.Automation.AutomationElement]::FromHandle($w)
+                foreach ($c in $byBaseName, $byName) {
+                    $found = $desk.FindAll([Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
+                    if ($found) { return $found }
+                }
+            }
+        }
+    } 20 'arquivo na área de trabalho'
+    $r = $icon.Current.BoundingRectangle
+    [Shot]::LeftClick([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 3))
+    Start-Sleep -Milliseconds 500
+    [Shot]::RightClick([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 3))
+    $isItem = New-Object Windows.Automation.AndCondition (
+        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Text),
+        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::MenuItem)))
+    $item = $null
+    try {
+        $item = Wait-For {
+            foreach ($top in [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)) {
+                $found = $top.FindFirst([Windows.Automation.TreeScope]::Descendants, $isItem)
+                if ($found) { $script:menuWindowClass = $top.Current.ClassName; return $found }
+            }
+        } 15 "`"$Text`" no primeiro menu da área de trabalho"
+        Start-Sleep -Milliseconds 800
+        Log "Primeiro menu da área de trabalho ($($script:menuWindowClass))"
+    }
+    finally {
+        Save-Screen $Picture
+        if (-not $item) { [Shot]::Keys(0, 0x1B) }
+    }
+    $b = $item.Current.BoundingRectangle
+    [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
+}
+
 function Restart-Explorer {
     Stop-Process -Name explorer -Force
     Start-Sleep -Seconds 5
@@ -565,6 +609,13 @@ if ($windows11) {
         $inside = @(Get-ChildItem -Path $subfolder[0].FullName -Filter *.pdf -File -Recurse).Count
         Test-Case 'menu-do-windows-11-pasta' $inside { Invoke-FirstMenu @($subfolder[0].Name) 'Imprimir arquivos com MultiPrint' 'menu-do-windows-11-pasta-aberto' }
     }
+
+    # 6b'. A file on the desktop: the command does not hang Explorer, which waits for it there.
+    $onDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'MultiPrint na area de trabalho.pdf'
+    Copy-Item -LiteralPath $pdfs[0].FullName $onDesktop
+    Test-Case 'menu-do-windows-11-area-de-trabalho' 1 { Invoke-FirstMenuOnDesktop (Split-Path $onDesktop -Leaf) 'Imprimir com MultiPrint' 'menu-do-windows-11-area-de-trabalho-aberto' }
+    Add-Line 'area-de-trabalho-fora-do-pacote' (Test-OutsidePackage) $script:lastStart
+    Remove-Item -LiteralPath $onDesktop -ErrorAction SilentlyContinue
 
     # 6c. "Mostrar mais opções" (Shift + right click): the item once (the classic one is hidden), and with more than 15
     #     files, past the limit of classic verbs without a DropTarget.
