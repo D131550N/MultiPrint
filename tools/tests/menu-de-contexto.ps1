@@ -186,9 +186,21 @@ if ($windows11) {
     $trusted = @(Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object { $_.Subject -eq 'CN=MultiPrint' } | ForEach-Object { "$($_.Thumbprint) (até $($_.NotAfter.ToString('yyyy-MM-dd')))" })
     Log "Certificados CN=MultiPrint em CurrentUser\TrustedPeople: $($trusted -join '; ')"
     Log "Estado gravado: $((Get-ItemProperty 'HKCU:\Software\MultiPrint' -ErrorAction SilentlyContinue).MenuDoWindows11)"
-    $line = 'pacote-do-windows-11: ' + $(if ($package -and "$($package.Status)" -eq 'Ok') { "OK ($($package.PackageFullName))" } else { "FALHOU ($($package.Status))" })
+    $line = 'pacote-so-para-o-usuario: ' + $(if ($package -and "$($package.Status)" -eq 'Ok') { "OK ($($package.PackageFullName))" } else { 'FALHOU' })
     Log $line
     $results.Add($line)
+    if (-not $package) {
+        # Experiment: the signature trusted for the whole computer, as a certificate of a known authority would be.
+        $cer = Join-Path (Split-Path $App) 'menu-windows-11\MultiPrint.cer'
+        Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+        $offset = Log-Length
+        Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
+        Log "Certificado confiado para o computador (LocalMachine\TrustedPeople) e registrado de novo. Log do MultiPrint:`n$(New-LogLines $offset)"
+        $package = Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11'
+        $line = 'pacote-com-certificado-no-computador: ' + $(if ($package -and "$($package.Status)" -eq 'Ok') { "OK ($($package.PackageFullName))" } else { 'FALHOU' })
+        Log $line
+        $results.Add($line)
+    }
 }
 
 $pdfs = @(Get-ChildItem -Path $Files -Filter *.pdf -File | Sort-Object Name | Select-Object -First 3)
@@ -341,6 +353,15 @@ function Invoke-FirstMenu([string[]]$Names, [string]$Text, [string]$Picture) {
     [Shot]::LeftClick([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
 }
 
+function Restart-Explorer {
+    Stop-Process -Name explorer -Force
+    Start-Sleep -Seconds 5
+    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+    Wait-For { [Shot]::TopWindows('Shell_TrayWnd') | Select-Object -First 1 } 60 'barra de tarefas' | Out-Null
+    Start-Sleep -Seconds 5
+    $script:shell = New-Object -ComObject Shell.Application
+}
+
 if ($windows11) {
     $first = $results.Count
     $firstMenuCase = { Invoke-FirstMenu ($pdfs | ForEach-Object Name) 'Imprimir com MultiPrint' 'menu-do-windows-11-aberto' }
@@ -348,12 +369,7 @@ if ($windows11) {
     if ($results[$first] -match ': FALHOU') {
         # Explorer may read the packages only when it starts.
         Log 'Reiniciando o Explorador para tentar de novo'
-        Stop-Process -Name explorer -Force
-        Start-Sleep -Seconds 5
-        if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-        Wait-For { [Shot]::TopWindows('Shell_TrayWnd') | Select-Object -First 1 } 60 'barra de tarefas' | Out-Null
-        Start-Sleep -Seconds 5
-        $shell = New-Object -ComObject Shell.Application
+        Restart-Explorer
         Test-Case 'menu-do-windows-11-explorador-reiniciado' 3 $firstMenuCase
         $results[$first] = $results[$first] -replace ': FALHOU', ': SÓ APÓS REINICIAR O EXPLORADOR'
     }
@@ -380,6 +396,26 @@ if ($windows11) {
     $offset = Log-Length
     Start-Process -FilePath $App -ArgumentList '--register', '--silent' -Wait
     Log "Registrado de novo. Log do MultiPrint:`n$(New-LogLines $offset)"
+
+    # Experiment: the per-user switch that makes a plain right click open the full (classic) menu of Windows 11.
+    $switch = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'
+    New-Item -Path "$switch\InprocServer32" -Force | Out-Null
+    Set-Item -Path "$switch\InprocServer32" -Value ''
+    Restart-Explorer
+    Test-Case 'menu-completo-direto' 3 {
+        $r = Select-InExplorer ($pdfs | ForEach-Object Name)
+        [Shot]::RightClick([int]($r.X + [Math]::Min(120, $r.Width / 3)), [int]($r.Y + $r.Height / 2))
+        $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu completo com o clique direito simples'
+        Start-Sleep -Milliseconds 800
+        $items = [Shot]::MenuItems($menu)
+        Log "Menu: $items"
+        $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
+        Save-Screen 'menu-completo-direto-aberto'
+        if ($entry.Width -le 0) { [Shot]::Keys(0, 0x1B); throw 'Item "Imprimir com MultiPrint" não está no menu' }
+        [Shot]::LeftClick([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
+    }
+    Remove-Item -Path $switch -Recurse -Force
+    Restart-Explorer
 }
 
 Log ("Resultado:`n" + ($results -join "`n"))
