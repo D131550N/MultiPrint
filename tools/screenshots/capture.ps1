@@ -272,6 +272,44 @@ try {
 if (-not $process.WaitForExit(15000)) { Save-Screen 'debug-fechar'; $process.Kill() }
 
 # ---------------------------------------------------------------- 5. Explorer context menu
+# On Windows 11 the first menu, with the command that Opções > "Mostrar esses itens logo no primeiro menu do Windows 11"
+# puts there (turned on here as --register --windows11-menu does; on this server Windows asks nothing). Explorer shows
+# it only in the windows it opens afterwards, so it is turned on first. Elsewhere, or if the command does not show up,
+# the classic menu ("Mostrar mais opções").
+$firstMenu = $false
+if ([Environment]::OSVersion.Version.Build -ge 22000 -and (Test-Path (Join-Path (Split-Path $App) 'menu-windows-11'))) {
+    $setup = Start-Process -FilePath $App -ArgumentList '--register', '--silent', '--windows11-menu' -Wait -PassThru
+    Log "Primeiro menu do Windows 11 ligado: código $($setup.ExitCode)"
+    $firstMenu = $setup.ExitCode -eq 0
+}
+
+# The item named $Text of the first menu (XAML, found with UI Automation), or null.
+function Find-FirstMenuItem([string]$Text) {
+    $condition = New-Object Windows.Automation.AndCondition (
+        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Text),
+        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::MenuItem)))
+    foreach ($top in [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)) {
+        $found = $top.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($found) { return $found }
+    }
+    return $null
+}
+
+# Where the first menu of $Item is: its nearest ancestor that is a menu (or the item, if there is none).
+function Get-MenuArea($Item) {
+    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+    $node = $Item
+    $r = $Item.Current.BoundingRectangle
+    while ($node) {
+        if ($node.Current.ControlType -eq [Windows.Automation.ControlType]::Menu -and -not $node.Current.BoundingRectangle.IsEmpty) {
+            $r = $node.Current.BoundingRectangle
+            break
+        }
+        $node = $walker.GetParent($node)
+    }
+    return New-Object Drawing.Rectangle ([int]$r.X), ([int]$r.Y), ([int]$r.Width), ([int]$r.Height)
+}
+
 try {
     Start-Process explorer.exe -ArgumentList "`"$Pdfs`""
     $folderName = Split-Path $Pdfs -Leaf
@@ -301,18 +339,42 @@ try {
     $r = $row.Current.BoundingRectangle
     Log "Primeiro arquivo: $($row.Current.Name) em $r"
     # Right click beside the names (on the date), so the menu leaves the file names visible.
-    [Shot]::ShiftRightClick([int]($r.X + [Math]::Min(300, $r.Width / 2)), [int]($r.Y + $r.Height / 2))
-    $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
-    Start-Sleep -Milliseconds 800
-    Log "Menu: $([Shot]::MenuItems($menu))"
-    $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
-    if ($entry.Width -gt 0) {
-        [Shot]::Hover([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
-        Start-Sleep -Milliseconds 700
-    } else {
-        Log 'Item "Imprimir com MultiPrint" não encontrado no menu.'
+    $x = [int]($r.X + [Math]::Min(300, $r.Width / 2))
+    $y = [int]($r.Y + $r.Height / 2)
+    $item = $null
+    if ($firstMenu) {
+        [Shot]::RightClick($x, $y)
+        try {
+            $item = Wait-For { Find-FirstMenuItem 'Imprimir com MultiPrint' } 15 '"Imprimir com MultiPrint" no primeiro menu'
+        } catch {
+            Log $_.Exception.Message
+            Save-Screen 'debug-primeiro-menu'
+            [Shot]::Keys(0, 0x1B)  # Esc
+            Start-Sleep -Seconds 1
+        }
     }
-    $area = [Drawing.Rectangle]::Union([Shot]::Bounds($explorer), [Shot]::Bounds($menu))
+    if ($item) {
+        Start-Sleep -Milliseconds 800
+        $b = $item.Current.BoundingRectangle
+        [Shot]::Hover([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
+        Start-Sleep -Milliseconds 700
+        $menuArea = Get-MenuArea $item
+        Log "Primeiro menu do Windows 11 em $menuArea"
+    } else {
+        [Shot]::ShiftRightClick($x, $y)
+        $menu = Wait-For { [Shot]::TopWindows('#32768') | Select-Object -First 1 } 10 'menu de contexto clássico'
+        Start-Sleep -Milliseconds 800
+        Log "Menu: $([Shot]::MenuItems($menu))"
+        $entry = [Shot]::MenuItemBounds($menu, 'Imprimir com MultiPrint')
+        if ($entry.Width -gt 0) {
+            [Shot]::Hover([int]($entry.X + $entry.Width / 2), [int]($entry.Y + $entry.Height / 2))
+            Start-Sleep -Milliseconds 700
+        } else {
+            Log 'Item "Imprimir com MultiPrint" não encontrado no menu.'
+        }
+        $menuArea = [Shot]::Bounds($menu)
+    }
+    $area = [Drawing.Rectangle]::Union([Shot]::Bounds($explorer), $menuArea)
     [Shot]::CaptureScreen($area, (Join-Path $Output 'menu-de-contexto.png'))
     Log "Captura: menu-de-contexto.png ($area)"
     Save-Screen 'debug-tela-explorer'
