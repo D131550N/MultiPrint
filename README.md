@@ -83,13 +83,13 @@ PDFs com senha pedem a senha, arquivos danificados são pulados e o resto é imp
 ### 1. Selecione os arquivos e clique com o botão direito
 
 <p align="center">
-  <img src="docs/images/menu-de-contexto.png" alt="Catorze arquivos (PDFs e fotos) selecionados no Explorador de Arquivos e o menu do botão direito com o item Imprimir com MultiPrint" width="760">
+  <img src="docs/images/menu-de-contexto.png" alt="Catorze arquivos (PDFs e fotos) selecionados no Explorador de Arquivos do Windows 11 e o primeiro menu do botão direito, com o item Imprimir com MultiPrint" width="760">
 </p>
 
 Escolha **Imprimir com MultiPrint**: o programa abre com todos os arquivos na lista. Se ele já estiver aberto, os novos arquivos entram na mesma lista. Nas pastas, o item é **Imprimir arquivos com MultiPrint** e inclui as subpastas (PDFs, imagens e documentos; os textos entram se você ligar em **Opções**).
 
 > **No Windows 11**, o item pode aparecer logo no primeiro menu, sem precisar de **Mostrar mais opções** (desde a versão 1.2.0): ligue em **Opções** > **Mostrar esses itens logo no primeiro menu do Windows 11**. O Windows pede a permissão de administrador ao ligar e a cada nova versão do MultiPrint. Sem ela, o item fica em **Mostrar mais opções**, como no Windows 10. Depois de ligar, o item aparece nas janelas do Explorador abertas a partir dali.<br>
-> <sub>A imagem é do menu completo, num Windows em inglês; em português, os outros itens do menu aparecem traduzidos.</sub>
+> <sub>A imagem é do primeiro menu do Windows 11 com a opção ligada, num Windows em inglês; em português, os outros itens do menu aparecem traduzidos.</sub>
 
 ### 2. Ou arraste os arquivos para a janela
 
@@ -293,9 +293,9 @@ Testa intervalos de páginas, coleta de pastas, leitura dos PDFs (senha, arquivo
 
 As telas de `docs/images` são capturadas num Windows de verdade pelo workflow **Capturas de tela** (`.github/workflows/screenshots.yml`). Ele roda quando algo em `tools/screenshots` muda e também pode ser iniciado na aba **Actions** (**Run workflow**):
 
-1. compila o MultiPrint e gera 12 PDFs e 2 fotos de exemplo (`make-demo-pdfs.py`);
+1. compila o MultiPrint, com o item do primeiro menu do Windows 11, e gera 12 PDFs e 2 fotos de exemplo (`make-demo-pdfs.py`);
 2. instala uma impressora de demonstração colorida, com frente e verso e três bandejas (`impressora-demo.ppd`); os trabalhos vão para a porta `NUL:` e são descartados;
-3. abre o MultiPrint e o Explorador de Arquivos e captura cada etapa (`capture.ps1`, com a ajuda do `Shot.cs`);
+3. liga o item no primeiro menu do Windows 11, abre o MultiPrint e o Explorador de Arquivos e captura cada etapa (`capture.ps1`, com a ajuda do `Shot.cs`);
 4. arredonda os cantos e acrescenta a sombra (`frame.py`).
 
 As imagens prontas ficam na pasta `prontas` do artefato **capturas-de-tela**: é só copiá-las para `docs/images`. As imagens do ícone saem de `python3 tools/make-icon.py --docs docs/images`.
