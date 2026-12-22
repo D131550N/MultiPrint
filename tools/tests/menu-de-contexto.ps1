@@ -287,6 +287,12 @@ function Remove-Setting([string]$Key) {
     [IO.File]::WriteAllLines($settingsFile, [string[]]$lines, (New-Object Text.UTF8Encoding $true))
 }
 
+# True while the main window shows the invitation, its button "Ligar" on the screen. The windows of the bar stay,
+# hidden, after it closes, so finding the button by its name is not enough.
+function Test-Offer([IntPtr]$Window) {
+    return @([Shot]::Children($Window) | Where-Object { [Shot]::Text($_) -eq 'Ligar' -and [Shot]::Visible($_) }).Count -gt 0
+}
+
 # How many of the two classic verbs (on PDFs, on folders) are hidden from the menus (ProgrammaticAccessOnly).
 function Get-HiddenVerbs {
     @('SystemFileAssociations\.pdf\shell\MultiPrint', 'Directory\shell\MultiPrint') | Where-Object {
@@ -740,7 +746,7 @@ if ($windows11) {
         [Shot]::Close($box)
         Start-Sleep -Seconds 1
         $p = Get-MenuPackage
-        $closed = ([Msaa]::Find($window, 'Ligar')).IsEmpty
+        $closed = -not (Test-Offer $window)
         $ok = $message -match 'Pronto: o MultiPrint está no primeiro menu' -and $p -and "$($p.Status)" -eq 'Ok' -and (Get-MachineCertificates).Count -eq 1 -and
             (Get-Setting $menuSetting) -eq '1' -and (Get-HiddenVerbs) -eq 2 -and $closed
         $detail = "convite: $offer | mensagem: $message | pacote: $($p.PackageFullName) | opção: $(Get-Setting $menuSetting)" +
@@ -771,7 +777,7 @@ if ($windows11) {
         Stop-MultiPrint
         $process = Start-Window
         Start-Sleep -Seconds 8 # the check of the menu runs in the background
-        $again = -not ([Msaa]::Find($process.MainWindowHandle, 'Ligar')).IsEmpty
+        $again = Test-Offer $process.MainWindowHandle
         $ok = -not $again -and -not (Get-MenuPackage) -and (Get-Setting $menuSetting) -eq '0'
         $detail = "opção: $(Get-Setting $menuSetting) | convite de novo: $again | pacote: $((Get-MenuPackage).PackageFullName)"
     } catch {
