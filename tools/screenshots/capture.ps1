@@ -140,6 +140,7 @@ $ini = @(
     "Printer=$PrinterName",
     'ConfirmPrint=1',
     'Update.Check=0',  # no "new version" bar in the pictures
+    'Integration.Windows11Menu=0',  # nor the invitation to the first menu of Windows 11 (section 5 turns it on)
     'Collate=1', 'Orientation=0', 'Scale=0', 'JobMode=0', 'Quality=0', 'Annotations=1',
     'Integration.Pdf=1', 'Integration.Folder=1', 'Integration.SendTo=1',
     "Window.Bounds=$x,$y,$width,$height"

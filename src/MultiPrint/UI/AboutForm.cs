@@ -198,11 +198,16 @@ namespace MultiPrint.UI
             _checking = false;
             if (error != null)
             {
-                Log.Info("Não foi possível procurar uma nova versão: " + error.Message);
-                SetUpdateText("Sem resposta do GitHub. Tentar de novo", true);
-                ToolTips.SetToolTip(_update, "Verifique a conexão com a internet. Detalhe: " + error.Message);
+                var failure = error as UpdateCheckException;
+                Log.Info("Não foi possível procurar uma nova versão: " + (failure != null ? failure.Detail : error.ToString()));
+                SetUpdateText((failure != null ? failure.Summary : "Não foi possível consultar o GitHub") + ". Tentar de novo", true);
+                ToolTips.SetToolTip(_update, failure != null ? failure.Message : "Não foi possível consultar o GitHub. Detalhe: " + error.Message);
+                return;
             }
-            else if (latest != null && latest.Version > UpdateChecker.CurrentVersion)
+
+            if (latest != null)
+                Log.Info("Versão mais recente no GitHub: " + latest.Version.ToString(3) + " (" + latest.Source + ")");
+            if (latest != null && latest.Version > UpdateChecker.CurrentVersion)
             {
                 _newRelease = latest;
                 SetUpdateText("Nova versão " + latest.Version.ToString(3) + ": baixar no GitHub", true);

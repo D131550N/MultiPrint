@@ -26,9 +26,10 @@ Pelo Explorador de Arquivos:
   1. Selecione os arquivos (quantos quiser), clique com o botão direito e escolha
      "Imprimir com MultiPrint".
      - No Windows 11 o item fica em "Mostrar mais opções". Para que ele apareça
-       logo no primeiro menu, ligue em "Opções" > "Mostrar esses itens logo no
-       primeiro menu do Windows 11": o Windows pede a permissão de administrador
-       ao ligar e a cada nova versão do MultiPrint. O item aparece nas janelas
+       logo no primeiro menu, clique em "Ligar" no aviso azul da janela do
+       MultiPrint ou ligue em "Opções" > "Mostrar esses itens logo no primeiro
+       menu do Windows 11": o Windows pede a permissão de administrador ao
+       ligar e a cada nova versão do MultiPrint. O item aparece nas janelas
        do Explorador abertas depois disso (feche e abra de novo as que já
        estavam abertas).
      - Em uma pasta: botão direito > "Imprimir arquivos com MultiPrint"

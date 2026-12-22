@@ -1,6 +1,6 @@
 ﻿; Instalador do MultiPrint (Inno Setup 6.3 ou mais novo).
 ;
-; Compilar:  ISCC.exe /DAppVersion=1.2.0 installer\MultiPrint.iss
+; Compilar:  ISCC.exe /DAppVersion=1.2.1 installer\MultiPrint.iss
 ; Os arquivos vêm de src\MultiPrint\bin\Release (dotnet build -c Release) ou da pasta passada em /DSourceDir=...
 ;
 ; - Instala sem pedir senha de administrador (só para o usuário atual) ou, se escolhido, para todos os usuários.
@@ -12,7 +12,7 @@
 ;   src\MultiPrint\Shell\Windows11Menu.cs).
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.2.1"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\src\MultiPrint\bin\Release"

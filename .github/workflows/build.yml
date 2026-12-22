@@ -43,7 +43,8 @@ jobs:
           python tests/make-test-pdfs.py "$env:RUNNER_TEMP\pdfs"
           dotnet build tests/MultiPrint.SmokeTest/MultiPrint.SmokeTest.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe "$env:RUNNER_TEMP\pdfs" "$env:RUNNER_TEMP\saida" --no-printer
+          # --online: also asks the real GitHub for the latest version, as "Procurar atualizações" does.
+          & tests\MultiPrint.SmokeTest\bin\Release\MultiPrint.SmokeTest.exe "$env:RUNNER_TEMP\pdfs" "$env:RUNNER_TEMP\saida" --no-printer --online
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # Informative only: build servers do not always have a printer driver.

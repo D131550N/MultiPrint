@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -14,12 +16,13 @@ using MultiPrint.Shell;
 namespace MultiPrint.SmokeTest
 {
     /// <summary>
-    /// Usage: MultiPrint.SmokeTest.exe pdf-folder output-folder [printer] [--spool | --no-printer]
+    /// Usage: MultiPrint.SmokeTest.exe pdf-folder output-folder [printer] [--spool | --no-printer] [--online]
     ///   pdf-folder: sample PDFs (tests/make-test-pdfs.py)
     ///   output-folder: rendered PNGs and print-to-file outputs are written here
     ///   printer: printer used for the print tests (default printer if omitted)
     ///   --spool: also sends one real job to the printer queue (not only to a file)
     ///   --no-printer: skips the printer tests (build machines without printers)
+    ///   --online: also asks the real GitHub for the latest version, as "Procurar atualizações" does
     ///   --com-drop file...: drops the files on MultiPrint's context-menu COM server, as Explorer does
     /// </summary>
     internal static class Program
@@ -47,7 +50,7 @@ namespace MultiPrint.SmokeTest
 
             if (args.Length < 2)
             {
-                Console.WriteLine("Uso: MultiPrint.SmokeTest pasta-com-pdfs pasta-de-saida [impressora] [--spool | --no-printer]");
+                Console.WriteLine("Uso: MultiPrint.SmokeTest pasta-com-pdfs pasta-de-saida [impressora] [--spool | --no-printer] [--online]");
                 return 2;
             }
 
@@ -56,6 +59,7 @@ namespace MultiPrint.SmokeTest
             string printer = args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null;
             bool spool = Array.IndexOf(args, "--spool") >= 0;
             bool noPrinter = Array.IndexOf(args, "--no-printer") >= 0;
+            bool online = Array.IndexOf(args, "--online") >= 0;
             Directory.CreateDirectory(outDir);
 
             Console.WriteLine("CLR " + Environment.Version + ", " + (IntPtr.Size * 8) + " bits, " + Environment.OSVersion);
@@ -70,6 +74,7 @@ namespace MultiPrint.SmokeTest
                 TestPix(outDir);
                 TestMenuServer(outDir);
                 TestWindows11Menu();
+                TestUpdateChecker(online);
                 if (noPrinter)
                 {
                     Console.WriteLine("Impressão: PULADA (--no-printer)");
@@ -92,6 +97,181 @@ namespace MultiPrint.SmokeTest
 
             Console.WriteLine(_failures == 0 ? "RESULTADO: TUDO OK" : "RESULTADO: " + _failures + " FALHA(S)");
             return _failures == 0 ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ new versions
+
+        private static ReleaseInfo FetchFrom(string page, string api, out UpdateCheckException failure)
+        {
+            failure = null;
+            try
+            {
+                return UpdateChecker.FetchLatest(page, api, 5000);
+            }
+            catch (UpdateCheckException ex)
+            {
+                failure = ex;
+                return null;
+            }
+        }
+
+        private static string Describe(ReleaseInfo release, UpdateCheckException failure)
+        {
+            if (failure != null)
+                return "erro " + failure.Failure + ": " + failure.Message + " | " + failure.Detail;
+            return release == null ? "nenhuma versão" : release.Version.ToString(3) + " (" + release.Source + ", " + release.PageUrl + ")";
+        }
+
+        private static void TestUpdateChecker(bool online)
+        {
+            Console.WriteLine("Procura de novas versões");
+            Check(UpdateChecker.ParseVersion("v1.2.3") == new Version(1, 2, 3), "v1.2.3 é a versão 1.2.3");
+            Check(UpdateChecker.ParseVersion("1.2") == new Version(1, 2, 0), "1.2 é a versão 1.2.0");
+            Check(UpdateChecker.ParseVersion("nightly") == null, "tag que não é versão");
+            ReleaseInfo parsed = UpdateChecker.Parse("{\"url\":\"https://api.github.com/x\",\"tag_name\": \"v1.2.0\",\"name\":\"MultiPrint 1.2.0\"}");
+            Check(parsed != null && parsed.Version == new Version(1, 2, 0) && parsed.PageUrl == "https://github.com/D131550N/MultiPrint/releases/tag/v1.2.0",
+                "resposta da API: " + Describe(parsed, null));
+            ReleaseInfo tag = UpdateChecker.FromTagPage(new Uri("https://github.com/D131550N/MultiPrint/releases/tag/v1.2.0"));
+            Check(tag != null && tag.Version == new Version(1, 2, 0) && tag.Source == UpdateChecker.PageSource, "endereço da página da versão: " + Describe(tag, null));
+            Check(UpdateChecker.FromTagPage(new Uri("https://github.com/D131550N/MultiPrint/releases")) == null, "lista de versões: sem versão");
+
+            IWebProxy proxy = WebRequest.DefaultWebProxy;
+            WebRequest.DefaultWebProxy = null; // straight to the server of the test
+            try
+            {
+                using (var server = new FakeGitHub())
+                    TestUpdateCases(server);
+            }
+            finally
+            {
+                WebRequest.DefaultWebProxy = proxy;
+            }
+
+            if (!online)
+            {
+                Console.WriteLine("  (GitHub de verdade: pulado; use --online)");
+                return;
+            }
+
+            Console.WriteLine("Procura de novas versões no GitHub de verdade");
+            try
+            {
+                ReleaseInfo latest = UpdateChecker.FetchLatest();
+                Check(latest != null && latest.Source == UpdateChecker.PageSource && latest.Version >= new Version(1, 2, 0) &&
+                      latest.PageUrl == "https://github.com/" + UpdateChecker.Repository + "/releases/tag/" + latest.Tag,
+                    "github.com: " + Describe(latest, null));
+            }
+            catch (UpdateCheckException ex)
+            {
+                Check(false, "github.com: " + Describe(null, ex));
+            }
+
+            // The API alone, for information: the build servers of GitHub share their internet addresses, and the 60
+            // queries an hour without a login are often used up there, as they were on a network with version 1.1.1.
+            try
+            {
+                Console.WriteLine("  INFO  API do GitHub: " + Describe(UpdateChecker.FromApi(UpdateChecker.LatestApi, 15000), null));
+            }
+            catch (WebException ex)
+            {
+                var response = ex.Response as HttpWebResponse;
+                Console.WriteLine("  INFO  API do GitHub: " + ex.Message +
+                    (response != null ? " (X-RateLimit-Remaining: " + response.Headers["X-RateLimit-Remaining"] + ")" : string.Empty));
+                if (response != null)
+                    response.Close();
+            }
+        }
+
+        private static void TestUpdateCases(FakeGitHub server)
+        {
+            UpdateCheckException failure;
+            ReleaseInfo release;
+            const string page = FakeGitHub.PagePath, api = FakeGitHub.ApiPath;
+
+            // The release page redirects to the page of the version: its address is enough, nothing else is asked.
+            server.Reset();
+            server.Redirect(page, 302, server.Base + FakeGitHub.TagPath + "v9.8.7");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release != null && release.Version == new Version(9, 8, 7) && release.Source == UpdateChecker.PageSource &&
+                  release.PageUrl == server.Base + FakeGitHub.TagPath + "v9.8.7", "página de versões: " + Describe(release, failure));
+            Check(server.Requests == "GET " + page, "uma consulta só, sem seguir o redirecionamento nem usar a API: " + server.Requests);
+
+            // A repository with a new name: the page redirects to its new address first (relative addresses).
+            server.Reset();
+            server.Redirect(page, 301, "/D131550N/MultiPrint2/releases/latest");
+            server.Redirect("/D131550N/MultiPrint2/releases/latest", 302, "/D131550N/MultiPrint2/releases/tag/v9.8.8");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release != null && release.Version == new Version(9, 8, 8) && release.PageUrl == server.Base + "/D131550N/MultiPrint2/releases/tag/v9.8.8",
+                "repositório com outro nome: " + Describe(release, failure));
+
+            // The page refuses: the API answers.
+            server.Reset();
+            server.Answer(page, 403, null, "Forbidden");
+            server.Answer(api, 200, "Content-Type: application/json\r\n", "{\"tag_name\":\"v9.8.6\",\"name\":\"MultiPrint 9.8.6\"}");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release != null && release.Version == new Version(9, 8, 6) && release.Source == UpdateChecker.ApiSource,
+                "página recusada (403), a API responde: " + Describe(release, failure));
+
+            // A network that sends to its login page is not GitHub answering: the API answers.
+            server.Reset();
+            server.Redirect(page, 302, "http://login.invalid/portal?url=github.com");
+            server.Answer(api, 200, null, "{\"tag_name\":\"v9.8.5\"}");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release != null && release.Version == new Version(9, 8, 5) && release.Source == UpdateChecker.ApiSource &&
+                  !server.Requests.Contains("portal"), "redirecionamento para outro site (rede com login): " + Describe(release, failure));
+
+            // The page answers without a redirect: the API tells.
+            server.Reset();
+            server.Answer(page, 200, "Content-Type: text/html\r\n", "<html>versões</html>");
+            server.Answer(api, 200, null, "{\"tag_name\":\"v9.8.4\"}");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release != null && release.Version == new Version(9, 8, 4) && release.Source == UpdateChecker.ApiSource,
+                "página sem redirecionamento: " + Describe(release, failure));
+
+            // An error of GitHub on the page: the API answers.
+            server.Reset();
+            server.Answer(page, 503, null, "Unavailable");
+            server.Answer(api, 200, null, "{\"tag_name\":\"v9.8.3\"}");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release != null && release.Version == new Version(9, 8, 3), "página com erro 503: " + Describe(release, failure));
+
+            // Nothing published yet: 404 on both, no version and no error.
+            server.Reset();
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(release == null && failure == null, "nada publicado (404 nas duas): " + Describe(release, failure));
+
+            // Out of queries on both: says so, and when to try again.
+            server.Reset();
+            long reset = (long)(DateTime.UtcNow.AddMinutes(30) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            string limit = "X-RateLimit-Limit: 60\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: " + reset + "\r\n";
+            server.Answer(page, 429, "Retry-After: 1800\r\n", "Too Many Requests");
+            server.Answer(api, 403, limit, "{\"message\":\"API rate limit exceeded\"}");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(failure != null && failure.Failure == UpdateFailure.Limit && failure.Message.Contains("depois das"), "limite nas duas: " + Describe(release, failure));
+            Check(failure != null && failure.Detail.Contains("[HTTP 429]") && failure.Detail.Contains("[HTTP 403]") && failure.Detail.Contains("X-RateLimit-Remaining: 0"),
+                "o registro traz as duas respostas");
+
+            // Only the API out of queries, the page not found: the API tells.
+            server.Reset();
+            server.Answer(api, 403, limit, "{\"message\":\"API rate limit exceeded\"}");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(failure != null && failure.Failure == UpdateFailure.Limit, "página não encontrada e a API sem consultas: " + Describe(release, failure));
+
+            // Refused without a limit (a filter of the network): says so.
+            server.Reset();
+            server.Answer(page, 403, null, "Forbidden");
+            server.Answer(api, 403, null, "Forbidden");
+            release = FetchFrom(server.PageAddress, server.ApiAddress, out failure);
+            Check(failure != null && failure.Failure == UpdateFailure.Refused && failure.Message.Contains("403"), "recusado nas duas: " + Describe(release, failure));
+
+            // No server at all: a problem of connection.
+            var closed = new TcpListener(IPAddress.Loopback, 0);
+            closed.Start();
+            int port = ((IPEndPoint)closed.LocalEndpoint).Port;
+            closed.Stop();
+            string nowhere = "http://127.0.0.1:" + port;
+            release = FetchFrom(nowhere + page, nowhere + api, out failure);
+            Check(failure != null && failure.Failure == UpdateFailure.Connection, "sem conexão: " + Describe(release, failure));
         }
 
         // ------------------------------------------------------------------ page ranges

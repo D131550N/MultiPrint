@@ -7,7 +7,8 @@
 # Each case starts from no MultiPrint running (or from one open window), invokes the verb on files and checks
 # that they arrive in the list. It changes the MultiPrint settings of the current user: meant for build servers.
 # On Windows 11 (and Windows Server 2025) it also checks "Imprimir com MultiPrint" in the first menu of the
-# Explorer, the one shown by a plain right click: off by default, turned on as Opções does (--windows11-menu). The
+# Explorer, the one shown by a plain right click: off by default, turned on as Opções does (--windows11-menu) and by
+# the invitation of the main window ("Ligar", "Agora não"). The
 # session must have a full administrator token, as on build servers: Windows then asks nothing when MultiPrint runs
 # itself as administrator to trust the certificate of the menu.
 param(
@@ -266,6 +267,25 @@ if ($oldHives) {
 $windows11 = [Environment]::OSVersion.Version.Build -ge 22000
 function Get-MenuPackage { Get-AppxPackage -Name 'MultiPrint.MenuDoWindows11' }
 function Get-MachineCertificates { @(Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object { $_.Subject -eq 'CN=MultiPrint' }) }
+
+# The settings of MultiPrint (key=value lines). The option of the first menu, while never chosen, makes MultiPrint
+# offer it in its main window.
+$settingsFile = Join-Path $env:APPDATA 'MultiPrint\MultiPrint.ini'
+$menuSetting = 'Integration.Windows11Menu'
+function Get-Setting([string]$Key) {
+    if (-not (Test-Path -LiteralPath $settingsFile)) { return $null }
+    foreach ($line in [IO.File]::ReadAllLines($settingsFile, [Text.Encoding]::UTF8)) {
+        if ($line.StartsWith("$Key=")) { return $line.Substring($Key.Length + 1) }
+    }
+    return $null
+}
+
+# Forgets a setting, as if it had never been chosen (with MultiPrint closed: it saves all its settings at once).
+function Remove-Setting([string]$Key) {
+    if (-not (Test-Path -LiteralPath $settingsFile)) { return }
+    $lines = @([IO.File]::ReadAllLines($settingsFile, [Text.Encoding]::UTF8) | Where-Object { -not $_.StartsWith("$Key=") })
+    [IO.File]::WriteAllLines($settingsFile, [string[]]$lines, (New-Object Text.UTF8Encoding $true))
+}
 
 # How many of the two classic verbs (on PDFs, on folders) are hidden from the menus (ProgrammaticAccessOnly).
 function Get-HiddenVerbs {
@@ -693,6 +713,73 @@ if ($windows11) {
     # 6j. Uninstalling removes the package.
     $code = Invoke-MultiPrint @('--unregister', '--silent') 'Desinstalado'
     Add-Line 'desinstalar-remove-o-pacote' ($code -eq 0 -and -not (Get-MenuPackage)) "pacote: $((Get-MenuPackage).PackageFullName)"
+
+    # 6k. The invitation of the main window (1.2.1): with the option never chosen, MultiPrint offers the first menu.
+    #     "Ligar" goes as the option of Opções: the certificate trusted as administrator (here Windows asks nothing),
+    #     the package registered, the option saved, and a message about the windows of Explorer opened afterwards.
+    Get-MachineCertificates | ForEach-Object { Remove-Item -LiteralPath "Cert:\LocalMachine\TrustedPeople\$($_.Thumbprint)" }
+    Stop-MultiPrint
+    Remove-Setting $menuSetting
+    $offset = Log-Length
+    $ok = $false
+    $detail = ''
+    $process = Start-Window
+    try {
+        $window = $process.MainWindowHandle
+        $button = Wait-For { $r = [Msaa]::Find($window, 'Ligar'); if (-not $r.IsEmpty) { $r } } 30 'convite do primeiro menu (Ligar)'
+        Start-Sleep -Milliseconds 500
+        [Shot]::CaptureScreen([Shot]::Bounds($window), (Join-Path $Output 'convite-do-windows-11.png'))
+        $offer = [Shot]::Children($window) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ -match 'primeiro menu' } | Select-Object -First 1
+        [Shot]::LeftClick([int]($button.X + $button.Width / 2), [int]($button.Y + $button.Height / 2))
+        $box = Wait-For {
+            [Shot]::WindowsOfProcess($process.Id) | Where-Object { [Shot]::ClassOf($_) -eq '#32770' -and [Shot]::Visible($_) } | Select-Object -First 1
+        } 90 'mensagem depois de Ligar'
+        Start-Sleep -Milliseconds 800
+        [Shot]::CaptureScreen([Shot]::Bounds($box), (Join-Path $Output 'convite-ligado.png'))
+        $message = ([Shot]::Children($box) | ForEach-Object { [Shot]::Text($_) } | Where-Object { $_ }) -join ' '
+        [Shot]::Close($box)
+        Start-Sleep -Seconds 1
+        $p = Get-MenuPackage
+        $closed = ([Msaa]::Find($window, 'Ligar')).IsEmpty
+        $ok = $message -match 'Pronto: o MultiPrint está no primeiro menu' -and $p -and "$($p.Status)" -eq 'Ok' -and (Get-MachineCertificates).Count -eq 1 -and
+            (Get-Setting $menuSetting) -eq '1' -and (Get-HiddenVerbs) -eq 2 -and $closed
+        $detail = "convite: $offer | mensagem: $message | pacote: $($p.PackageFullName) | opção: $(Get-Setting $menuSetting)" +
+            " | certificados no computador: $((Get-MachineCertificates).Count) | itens clássicos escondidos: $(Get-HiddenVerbs) de 2 | convite fechado: $closed"
+    } catch {
+        $detail = $_.Exception.Message
+        Save-Screen 'convite-do-windows-11-tela'
+    }
+    $script:lastLog = New-LogLines $offset
+    Log "Log do MultiPrint:`n$script:lastLog"
+    Add-Line 'convite-ligar' $ok $detail
+    Stop-MultiPrint
+
+    # 6k'. The item in the first menu, in a window of Explorer opened after "Ligar".
+    Close-FolderWindows
+    Test-Case 'convite-menu-do-windows-11' 3 $firstMenuCase
+
+    # 6l. "Agora não": the option saved as off, nothing registered, and the invitation does not come back.
+    $code = Invoke-MultiPrint @('--register', '--silent', '--no-windows11-menu') 'Desligado de novo, para o Agora não'
+    Remove-Setting $menuSetting
+    $ok = $false
+    $detail = ''
+    $process = Start-Window
+    try {
+        $link = Wait-For { $r = [Msaa]::Find($process.MainWindowHandle, 'Agora não'); if (-not $r.IsEmpty) { $r } } 30 'convite do primeiro menu (Agora não)'
+        [Shot]::LeftClick([int]($link.X + $link.Width / 2), [int]($link.Y + $link.Height / 2))
+        Wait-For { if ((Get-Setting $menuSetting) -eq '0') { $true } } 15 'opção gravada como desligada' | Out-Null
+        Stop-MultiPrint
+        $process = Start-Window
+        Start-Sleep -Seconds 8 # the check of the menu runs in the background
+        $again = -not ([Msaa]::Find($process.MainWindowHandle, 'Ligar')).IsEmpty
+        $ok = -not $again -and -not (Get-MenuPackage) -and (Get-Setting $menuSetting) -eq '0'
+        $detail = "opção: $(Get-Setting $menuSetting) | convite de novo: $again | pacote: $((Get-MenuPackage).PackageFullName)"
+    } catch {
+        $detail = $_.Exception.Message
+        Save-Screen 'convite-agora-nao-tela'
+    }
+    Add-Line 'convite-agora-nao' $ok $detail
+    Stop-MultiPrint
 }
 
 Log ("Resultado:`n" + ($results -join "`n"))
